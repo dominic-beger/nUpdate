@@ -17,7 +17,7 @@ public class UpdateProjectTests
         };
         project.FeedUri.ToString().ShouldBe("https://h/u/nupdate.json");
         project.Resolve("packages/1.0.0.zip").ToString().ShouldBe("https://h/u/packages/1.0.0.zip");
-        project.Format.ShouldBe(6);
+        project.Format.ShouldBe(7);
         project.Folder.ShouldBe(folder);
         project.PackagesDirectory.ShouldBe(Path.Combine(folder, "packages"));
         project.PackageDirectory(new UpdateVersion("1.0.0")).ShouldBe(Path.Combine(folder, "packages", "1.0.0"));
@@ -52,7 +52,7 @@ public class UpdateProjectTests
         json.ShouldNotContain("/secret/path");
         json.ShouldNotContain("feedUri");
         json.ShouldNotContain("folder");
-        json.ShouldContain("\"format\":6");
+        json.ShouldContain("\"format\":7");
         json.ShouldContain("\"version\":\"1.2.0-beta.1\"");
         json.ShouldContain("\"kind\":\"upload\"");
         json.ShouldContain("\"protocol\":\"sftp\"");

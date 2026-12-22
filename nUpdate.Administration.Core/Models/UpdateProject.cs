@@ -6,12 +6,12 @@ using nUpdate.Updating;
 namespace nUpdate.Administration.Core.Models;
 
 /// <summary>
-///     An update project as stored in <c>project.nupdproj</c> (format 6). The file lives in the project folder next to
+///     An update project as stored in <c>project.nupdproj</c> (format 7; format 6 lacked HTTPS transfer). The file lives in the project folder next to
 ///     <c>packages/</c>, so a folder can be copied to any machine and opened there.
 /// </summary>
 public sealed class UpdateProject
 {
-    public const int CurrentFormat = 6;
+    public const int CurrentFormat = 7;
 
     public const string FileName = "project.nupdproj";
 
