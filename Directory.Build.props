@@ -20,7 +20,7 @@
     <Company>Dominic Beger Software Solutions</Company>
     <Copyright>© Dominic Beger 2013-2026</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://www.nupdate.net</PackageProjectUrl>
+    <PackageProjectUrl>https://nupdate.net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/dbforge/nUpdate</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageIcon>nupdate-icon.png</PackageIcon>
