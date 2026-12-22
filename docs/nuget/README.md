@@ -2,7 +2,7 @@
 
 nUpdate is an update system for .NET applications: a client library that searches, downloads and verifies signed
 update packages, an installer for Windows, Linux and macOS that applies them, and a cross-platform administration app
-that builds, signs and publishes packages over FTP, FTPS or SFTP.
+that builds, signs and publishes packages over SFTP, FTPS, FTP or HTTPS through a small PHP script.
 
 - `nUpdate` - the client library (`UpdateManager`, `UpdateFlow`) for .NET Standard 2.0.
 - `nUpdate.UpdateInstaller.UI.Avalonia` - the built-in installer, self-contained for seven runtime identifiers; copies

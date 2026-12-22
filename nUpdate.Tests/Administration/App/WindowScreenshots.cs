@@ -88,6 +88,10 @@ public class WindowScreenshots
         wizard.Transfer.Directory = "/updates/aurora";
         Capture("new-project-transfer", new NewProjectWindow { DataContext = wizard });
         CloseAll();
+        wizard.Transfer.Protocol = TransferProtocol.Https;
+        Capture("new-project-transfer-https", new NewProjectWindow { DataContext = wizard });
+        wizard.Transfer.Protocol = TransferProtocol.Sftp;
+        CloseAll();
 
         wizard.Step = 4;
         Capture("new-project-security", new NewProjectWindow { DataContext = wizard });

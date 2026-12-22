@@ -6,7 +6,12 @@
   `dotnet-install.sh` into `~/.dotnet`, export `DOTNET_ROOT=$HOME/.dotnet` and put it on your `PATH`.
 - Docker for the integration tests, including the UI scenarios. They start pure-ftpd, atmoz/sftp, a php:apache image built from
   `nUpdate.Tests/Integration/Docker/php.Dockerfile` and mysql:8.4 and are skipped when Docker is not reachable. CI sets
-  `NUPDATE_REQUIRE_DOCKER=1`, so there a Docker that does not answer within a minute fails them instead.
+  `NUPDATE_REQUIRE_DOCKER=1`, so there a Docker that does not answer within a minute fails them instead. The PHP image
+  also serves HTTPS with a certificate made for the run, which only the tests trust; it takes at most 1 MiB per request
+  (`post_max_size`), so uploads through `nupdate-transfer.php` come in chunks, and Apache refuses requests over 512 KiB
+  below `/limited/` with 413. The HTTPS tests also start php:7.4-cli, to lint both PHP scripts and run the transfer script
+  on the oldest PHP it supports, and the PHP image's built-in server with the functions shared hosts like to disable
+  turned off.
 - Windows is only needed to *run* the Windows Forms/WPF user interfaces and the Windows-only adapter tests. Everything,
   including the net462 and net8.0-windows projects, *builds* on Linux and macOS (`EnableWindowsTargeting`), and the
   installer for all seven runtime identifiers is published from any of them.
