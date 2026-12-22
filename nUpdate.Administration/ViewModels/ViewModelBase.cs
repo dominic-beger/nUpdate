@@ -50,7 +50,7 @@ public abstract partial class DialogViewModel : ViewModelBase
         {
             var progress = new Progress<Core.Publishing.PipelineProgress>(p =>
             {
-                BusyText = p.StepName;
+                BusyText = p.Text;
                 Progress = p.Percentage;
             });
             await action(progress);
