@@ -39,7 +39,8 @@ The test project writes a Cobertura report when asked to:
 
 ```bash
 dotnet test nUpdate.Tests/nUpdate.Tests.csproj --no-build --results-directory TestResults/nUpdate.Tests -- \
-  --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+  --coverage --coverage-settings nUpdate.Tests/coverage.config \
+  --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 ```
 
 Then check the thresholds per assembly:

@@ -58,7 +58,8 @@ jobs:
           NUPDATE_REQUIRE_DOCKER: "1" # fail instead of skipping the Docker tests when the daemon does not answer
         run: |
           dotnet test nUpdate.Tests/nUpdate.Tests.csproj --configuration Release --no-build --results-directory TestResults/nUpdate.Tests -- \
-            --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
+            --coverage --coverage-settings nUpdate.Tests/coverage.config \
+            --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
             --report-trx --report-trx-filename nUpdate.Tests.trx
 
       - name: Merge coverage reports
