@@ -17,4 +17,7 @@ public enum TransferProtocol
 
     /// <summary>A provider from a plugin assembly.</summary>
     Plugin,
+
+    /// <summary>HTTPS requests to <c>nupdate-transfer.php</c>, the PHP script nUpdate Administration exports.</summary>
+    Https,
 }

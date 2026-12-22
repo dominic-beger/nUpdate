@@ -9,7 +9,7 @@ public sealed class TransferSettings
 
     public int Port { get; set; } = 22;
 
-    /// <summary>The remote directory that corresponds to the update URL.</summary>
+    /// <summary>The remote directory that corresponds to the update URL. Not used by <see cref="TransferProtocol.Https" />.</summary>
     public string Directory { get; set; } = "/";
 
     public string Username { get; set; } = string.Empty;
@@ -28,6 +28,11 @@ public sealed class TransferSettings
 
     /// <summary>Plugin only: the assembly providing the <see cref="ITransferProviderFactory" />.</summary>
     public string? PluginAssemblyPath { get; set; }
+
+    /// <summary>
+    ///     HTTPS only: the absolute URL of <c>nupdate-transfer.php</c>; <c>null</c> means the script next to the feed.
+    /// </summary>
+    public string? EndpointUrl { get; set; }
 
     public ProxySettings? Proxy { get; set; }
 }
