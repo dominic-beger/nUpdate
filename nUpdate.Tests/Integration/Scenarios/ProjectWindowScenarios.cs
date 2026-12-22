@@ -19,6 +19,16 @@ public sealed class ProjectWindowScenarios(ServerFixture server) : ScenarioTest(
         return window.PackageGrid.ItemsSource!.Cast<PackageItemViewModel>().Select(p => (p.Version, p.State)).ToList();
     }
 
+    /// <summary>The states the rows of the grid show, as the user sees them.</summary>
+    private static List<string?> ShownStates(ProjectWindow window)
+    {
+        User.Pump();
+        return window.PackageGrid.GetVisualDescendants().OfType<DataGridRow>()
+            .SelectMany(row => row.GetVisualDescendants().OfType<TextBlock>())
+            .Where(text => text.IsEffectivelyVisible && text.Text is "Released" or "Local only")
+            .Select(text => text.Text).ToList();
+    }
+
     private static bool ShowsText(Window window, string text) =>
         window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text);
 
@@ -113,6 +123,7 @@ public sealed class ProjectWindowScenarios(ServerFixture server) : ScenarioTest(
         await Then("the package is released", () =>
         {
             Rows(window).ShouldBe([("1.0.0", "Released")]);
+            ShownStates(window).ShouldBe(["Released"]);
             window.ErrorText.IsEffectivelyVisible.ShouldBeFalse();
         });
         await And("clients find it in nupdate.json on the server", async () =>

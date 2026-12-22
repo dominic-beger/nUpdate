@@ -266,10 +266,10 @@
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate x:DataType="vm:PackageItemViewModel">
                         <Panel VerticalAlignment="Center">
-                          <Border Classes="pill released" IsVisible="{Binding Package.Released}">
+                          <Border Classes="pill released" IsVisible="{Binding Released}">
                             <TextBlock Text="Released" />
                           </Border>
-                          <Border Classes="pill" IsVisible="{Binding !Package.Released}">
+                          <Border Classes="pill" IsVisible="{Binding !Released}">
                             <TextBlock Text="Local only" />
                           </Border>
                         </Panel>
