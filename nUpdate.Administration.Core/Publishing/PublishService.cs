@@ -414,16 +414,18 @@ public sealed class PublishService(
 
         if (package.Released)
         {
-            pipeline.Add("Uploading the package", async ct =>
+            pipeline.Add("Uploading the package", async (progress, ct) =>
             {
                 await using var transfer = await ConnectAsync(project, secrets, ct).ConfigureAwait(false);
                 await transfer.CreateDirectoryAsync(PackageLayout.RemoteVersionDirectory(version), ct)
                     .ConfigureAwait(false);
+                var upload = new UploadProgress(progress, built.Sum(file => file.Size));
                 foreach (var file in built)
                 {
                     uploaded.Add(file.Path);
-                    await transfer.UploadFileAsync(project.PackageFilePath(version, file.Platform), file.Path, null, ct)
-                        .ConfigureAwait(false);
+                    await transfer.UploadFileAsync(project.PackageFilePath(version, file.Platform), file.Path,
+                        upload.Next(), ct).ConfigureAwait(false);
+                    upload.Finished(file.Size);
                 }
             }, async () =>
             {
@@ -556,13 +558,17 @@ public sealed class PublishService(
     {
         var version = package.Version;
         var remoteDirectory = PackageLayout.RemoteVersionDirectory(version);
-        pipeline.Add("Uploading the package", async ct =>
+        pipeline.Add("Uploading the package", async (progress, ct) =>
         {
             await using var transfer = await ConnectAsync(project, secrets, ct).ConfigureAwait(false);
             await transfer.CreateDirectoryAsync(remoteDirectory, ct).ConfigureAwait(false);
+            var upload = new UploadProgress(progress, entry.Files.Sum(file => file.Size));
             foreach (var file in entry.Files)
-                await transfer.UploadFileAsync(project.PackageFilePath(version, file.Platform), file.Path, null, ct)
-                    .ConfigureAwait(false);
+            {
+                await transfer.UploadFileAsync(project.PackageFilePath(version, file.Platform), file.Path,
+                    upload.Next(), ct).ConfigureAwait(false);
+                upload.Finished(file.Size);
+            }
         }, async () =>
         {
             await using var transfer =

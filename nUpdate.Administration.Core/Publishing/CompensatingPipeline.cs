@@ -19,6 +19,15 @@ public sealed class CompensatingPipeline
     public CompensatingPipeline Add(string name, Func<CancellationToken, Task> execute, Func<Task>? compensate = null,
         bool compensatesOwnFailure = false)
     {
+        ArgumentNullException.ThrowIfNull(execute);
+        return Add(name, (_, ct) => execute(ct), compensate, compensatesOwnFailure);
+    }
+
+    /// <summary>Adds a step that reports how far it is, from 0 to 100, through the progress it is given.</summary>
+    /// <inheritdoc cref="Add(string, Func{CancellationToken, Task}, Func{Task}?, bool)" />
+    public CompensatingPipeline Add(string name, Func<IProgress<double>, CancellationToken, Task> execute,
+        Func<Task>? compensate = null, bool compensatesOwnFailure = false)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(execute);
         _steps.Add(new PipelineStep(name, execute, compensate, compensatesOwnFailure));
@@ -34,14 +43,24 @@ public sealed class CompensatingPipeline
         {
             var step = _steps[i];
             progress?.Report(new PipelineProgress(step.Name, i, _steps.Count));
+            var index = i;
+            var running = true;
+            // A report that arrives after the step would overwrite the text of the next one.
+            IProgress<double> stepProgress = new Reporter<double>(percentage =>
+            {
+                if (running)
+                    progress?.Report(new PipelineProgress(step.Name, index, _steps.Count, percentage));
+            });
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await step.Execute(cancellationToken).ConfigureAwait(false);
+                await step.Execute(stepProgress, cancellationToken).ConfigureAwait(false);
+                running = false;
                 completed.Push(step);
             }
             catch (Exception ex)
             {
+                running = false;
                 if (step.CompensatesOwnFailure)
                     completed.Push(step);
                 var compensationErrors = new List<Exception>();
@@ -70,13 +89,14 @@ public sealed class CompensatingPipeline
 
 public sealed class PipelineStep(
     string name,
-    Func<CancellationToken, Task> execute,
+    Func<IProgress<double>, CancellationToken, Task> execute,
     Func<Task>? compensate,
     bool compensatesOwnFailure = false)
 {
     public string Name { get; } = name;
 
-    public Func<CancellationToken, Task> Execute { get; } = execute;
+    /// <summary>The work of the step; it may report its own progress from 0 to 100.</summary>
+    public Func<IProgress<double>, CancellationToken, Task> Execute { get; } = execute;
 
     public Func<Task>? Compensate { get; } = compensate;
 
@@ -84,7 +104,7 @@ public sealed class PipelineStep(
     public bool CompensatesOwnFailure { get; } = compensatesOwnFailure;
 }
 
-public sealed class PipelineProgress(string stepName, int stepIndex, int stepCount)
+public sealed class PipelineProgress(string stepName, int stepIndex, int stepCount, double? stepPercentage = null)
 {
     public string StepName { get; } = stepName ?? throw new ArgumentNullException(nameof(stepName));
 
@@ -92,7 +112,22 @@ public sealed class PipelineProgress(string stepName, int stepIndex, int stepCou
 
     public int StepCount { get; } = stepCount;
 
-    public double Percentage => StepCount == 0 ? 100 : 100.0 * StepIndex / StepCount;
+    /// <summary>How far the running step is, from 0 to 100, when it reports that (an upload does); else <c>null</c>.</summary>
+    public double? StepPercentage { get; } = stepPercentage is { } value ? Math.Clamp(value, 0, 100) : null;
+
+    /// <summary>How far the whole pipeline is, from 0 to 100, counting the part of the running step.</summary>
+    public double Percentage => StepCount == 0 ? 100 : 100.0 * (StepIndex + (StepPercentage ?? 0) / 100) / StepCount;
+
+    /// <summary>The step name, with the step's percentage when it reports one: "Uploading the package… 42 %".</summary>
+    public string Text => StepPercentage is { } percentage
+        ? $"{StepName}… {Math.Floor(percentage).ToString("0", System.Globalization.CultureInfo.InvariantCulture)} %"
+        : StepName;
+}
+
+/// <summary>An <see cref="IProgress{T}" /> that reports on the calling thread, unlike <see cref="Progress{T}" />.</summary>
+internal sealed class Reporter<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
 }
 
 public class PipelineException : Exception

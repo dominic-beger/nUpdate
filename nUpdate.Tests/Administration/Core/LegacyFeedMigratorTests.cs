@@ -23,7 +23,7 @@ public class LegacyFeedMigratorTests
 
     public LegacyFeedMigratorTests()
     {
-        _context.Transfer.UploadFileAsync(Arg.Any<string>(), Arg.Any<string>(), null, Arg.Any<CancellationToken>())
+        _context.Transfer.UploadFileAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 _uploadedFiles.Add(call.ArgAt<string>(1));
@@ -159,11 +159,12 @@ public class LegacyFeedMigratorTests
             .ShouldBe(["1.0.0:True:first", "1.1.0-beta.2:True:"]);
         project.Log.Select(l => l.Kind).ShouldBe([LogEntryKind.Migrate, LogEntryKind.Migrate]);
         (await _context.Store.LoadAsync(project.Path)).Project.Packages.Count.ShouldBe(2);
-        progress.Select(p => p.StepName).ShouldBe([
+        progress.Where(p => p.StepPercentage is null).Select(p => p.StepName).ShouldBe([
             "Repacking 1.0.0", "Uploading 1.0.0", "Repacking 1.1.0-beta.2", "Uploading 1.1.0-beta.2",
             "Uploading the feed", "Setting up the statistics", "Registering the versions in the statistics",
             "Updating the project", "Done"
         ]);
+        progress.Select(p => p.Text).ShouldContain("Uploading 1.1.0-beta.2… 100 %");
     }
 
     [Fact]
@@ -245,7 +246,7 @@ public class LegacyFeedMigratorTests
         _context.Http.Bytes("https://updates.example.com/demo/1.0.0.0/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.zip", first);
         _context.Http.Bytes("https://updates.example.com/demo/1.1.0.0b2/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.zip",
             second);
-        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>())
+        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new TransferException("quota"));
 
         var ex = await Should.ThrowAsync<PipelineException>(() => MigrateAsync(project, secrets));

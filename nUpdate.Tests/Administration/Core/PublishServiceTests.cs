@@ -25,7 +25,7 @@ public class PublishServiceTests
         _service = new PublishService(_context.FileSystem, _context.Builder, _context.Signer, _context.Feeds,
             _context.ProjectTransfers, _context.Statistics, _context.Store, _context.Logger, _context.ContentReader,
             () => AdminTestContext.Now);
-        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>())
+        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 _uploadedFeeds.Add(FeedLoader.Parse(_context.FileSystem.File.ReadAllText(call.ArgAt<string>(0))));
@@ -118,7 +118,7 @@ public class PublishServiceTests
 
         await _context.Transfer.Received().CreateDirectoryAsync("packages/1.1.0", Arg.Any<CancellationToken>());
         await _context.Transfer.Received()
-            .UploadFileAsync(packagePath, "packages/1.1.0/any.zip", null, Arg.Any<CancellationToken>());
+            .UploadFileAsync(packagePath, "packages/1.1.0/any.zip", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
         _uploadedFeeds.Single().ProjectId.ShouldBe(project.Id);
         _uploadedFeeds.Single().Packages.Select(p => p.Version.ToString()).ShouldBe(["1.0.0", "1.1.0"]);
         await _context.Statistics.Received().RegisterVersionAsync(
@@ -132,6 +132,7 @@ public class PublishServiceTests
         project.Log.Select(l => l.Kind).ShouldBe([LogEntryKind.Create, LogEntryKind.Upload]);
         progress.First().StepName.ShouldBe("Building the package");
         progress.Last().StepName.ShouldBe("Done");
+        progress.Select(p => p.Text).ShouldContain("Uploading the package… 100 %");
     }
 
     [Fact]
@@ -179,7 +180,7 @@ public class PublishServiceTests
         var project = _context.NewProject(statistics: true);
         _context.ServeFeed(null);
         _context.Transfer.UploadFileAsync(Arg.Any<string>(),
-                Arg.Is<string>(p => p.EndsWith(".zip", StringComparison.Ordinal)), null, Arg.Any<CancellationToken>())
+                Arg.Is<string>(p => p.EndsWith(".zip", StringComparison.Ordinal)), Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new TransferException("disk full"));
 
         var ex = await Should.ThrowAsync<PipelineException>(() =>
@@ -352,6 +353,13 @@ public class PublishServiceTests
         windows.Operations.Add(new SetRegistryValuesOperation
         { Key = "HKEY_CURRENT_USER\\Software\\Demo", Values = [RegistryValue.DWord("Installed", 1)] });
         var progress = new List<PipelineProgress>();
+        _context.Transfer.UploadFileAsync(Arg.Any<string>(), Arg.Is<string>(p => p.EndsWith(".zip", StringComparison.Ordinal)),
+                Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                call.ArgAt<IProgress<TransferProgress>?>(2)!.Report(new TransferProgress(5, 10));
+                return Task.CompletedTask;
+            });
 
         await _service.CreatePackageAsync(request, new SyncProgress<PipelineProgress>(progress));
 
@@ -364,13 +372,18 @@ public class PublishServiceTests
         {
             var path = project.PackageFilePath(version, file.Platform);
             _context.Signer.Verify(path, TestKeys.PublicKey, file.Signature.Value).ShouldBeTrue();
-            await _context.Transfer.Received().UploadFileAsync(path, file.Path, null, Arg.Any<CancellationToken>());
+            await _context.Transfer.Received().UploadFileAsync(path, file.Path, Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
         }
 
         _uploadedFeeds.Single().Packages.Single().Files.Count.ShouldBe(2);
         progress.Select(p => p.StepName).ShouldContain("Building the package");
         progress.Select(p => p.StepName).ShouldContain("Signing the package");
         progress.Select(p => p.StepName).ShouldContain("Uploading the package");
+        // The provider reports bytes; the step turns them into the share of all platforms' files.
+        var upload = progress.Where(p => p.StepPercentage is not null).Select(p => p.StepPercentage!.Value).ToList();
+        upload.ShouldNotBeEmpty();
+        upload.ShouldBe(upload.Order().ToList());
+        upload.Last().ShouldBe(100);
     }
 
     [Fact]
@@ -407,7 +420,7 @@ public class PublishServiceTests
         var ex = await Should.ThrowAsync<PipelineException>(() => _service.CreatePackageAsync(request));
 
         ex.FailedStep.ShouldBe("Uploading the package");
-        await _context.Transfer.Received().UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", null,
+        await _context.Transfer.Received().UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", Arg.Any<IProgress<TransferProgress>?>(),
             Arg.Any<CancellationToken>());
         await _context.Transfer.Received().DeleteDirectoryAsync("packages/1.1.0", Arg.Any<CancellationToken>());
     }
@@ -869,9 +882,9 @@ public class PublishServiceTests
 
         Received.InOrder(() =>
         {
-            _context.Transfer.UploadFileAsync(packagePath, "packages/1.1.0/any-r2.zip", null,
+            _context.Transfer.UploadFileAsync(packagePath, "packages/1.1.0/any-r2.zip", Arg.Any<IProgress<TransferProgress>?>(),
                 Arg.Any<CancellationToken>());
-            _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>());
+            _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
             _context.Transfer.DeleteFileAsync("packages/1.1.0/any.zip", Arg.Any<CancellationToken>());
         });
         var published = _uploadedFeeds.Single().Packages;
@@ -883,7 +896,7 @@ public class PublishServiceTests
         project.Log.Last().Kind.ShouldBe(LogEntryKind.Rebuild);
         (await _context.Store.LoadAsync(project.Path)).Project.Log.Last().Kind.ShouldBe(LogEntryKind.Rebuild);
         PackageDirectoryEntries(project).ShouldBe(["any", "feed-entry.json"]); // the backup is gone
-        progress.Select(p => p.StepName).ShouldBe([
+        progress.Where(p => p.StepPercentage is null).Select(p => p.StepName).ShouldBe([
             "Loading the current feed", "Building the package", "Uploading the package",
             "Updating the local feed entry", "Uploading the feed",
             "Deleting the replaced package files from the server", "Saving the project", "Done"
@@ -914,7 +927,7 @@ public class PublishServiceTests
         Hash(project, "osx").ShouldBe(entry.Files[2].Sha512);
         PackageDirectoryEntries(project).ShouldBe(["any", "feed-entry.json", "linux", "osx"]);
         await _context.Transfer.Received().UploadFileAsync(project.PackageFilePath(Rebuilt, "osx"),
-            "packages/1.1.0/osx-r2.zip", null, Arg.Any<CancellationToken>());
+            "packages/1.1.0/osx-r2.zip", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
         await _context.Transfer.DidNotReceive().UploadFileAsync(Arg.Any<string>(),
             Arg.Is<string>(p => p.Contains("linux")), Arg.Any<IProgress<TransferProgress>?>(),
             Arg.Any<CancellationToken>());
@@ -974,7 +987,7 @@ public class PublishServiceTests
     public async Task RebuildPackage_DeletesTheNewFilesWhenTheFeedCannotBeUploaded()
     {
         var (project, secrets, previous) = await CreateAsync(publish: true);
-        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>())
+        _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new TransferException("disk full"));
 
         var ex = await Should.ThrowAsync<PipelineException>(async () =>
@@ -1000,7 +1013,7 @@ public class PublishServiceTests
         var (project, secrets, previous) = await CreateAsync(publish: true, "linux");
         var restored = new Dictionary<string, string>();
         _context.Transfer.UploadFileAsync(Arg.Any<string>(),
-                Arg.Is<string>(p => p == "packages/1.1.0/any.zip" || p == "packages/1.1.0/linux.zip"), null,
+                Arg.Is<string>(p => p == "packages/1.1.0/any.zip" || p == "packages/1.1.0/linux.zip"), Arg.Any<IProgress<TransferProgress>?>(),
                 Arg.Any<CancellationToken>())
             .Returns(call =>
             {
@@ -1024,16 +1037,16 @@ public class PublishServiceTests
         Received.InOrder(() =>
         {
             var transfer = _context.Transfer;
-            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any-r2.zip", null,
+            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any-r2.zip", Arg.Any<IProgress<TransferProgress>?>(),
                 Arg.Any<CancellationToken>());
-            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/linux-r2.zip", null,
+            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/linux-r2.zip", Arg.Any<IProgress<TransferProgress>?>(),
                 Arg.Any<CancellationToken>());
-            transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>());
+            transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
             transfer.DeleteFileAsync("packages/1.1.0/any.zip", Arg.Any<CancellationToken>());
             transfer.DeleteFileAsync("packages/1.1.0/linux.zip", Arg.Any<CancellationToken>());
-            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", null, Arg.Any<CancellationToken>());
-            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/linux.zip", null, Arg.Any<CancellationToken>());
-            transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>());
+            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
+            transfer.UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/linux.zip", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
+            transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", Arg.Any<IProgress<TransferProgress>?>(), Arg.Any<CancellationToken>());
             transfer.DeleteFileAsync("packages/1.1.0/any-r2.zip", Arg.Any<CancellationToken>());
             transfer.DeleteFileAsync("packages/1.1.0/linux-r2.zip", Arg.Any<CancellationToken>());
         });
@@ -1060,7 +1073,7 @@ public class PublishServiceTests
         project.Log.Select(l => l.Kind).ShouldBe([LogEntryKind.Create, LogEntryKind.Upload]);
         _uploadedFeeds.Single().Packages.Single().Files.Single().Path.ShouldBe("packages/1.1.0/any-r2.zip");
         await _context.Transfer.Received().DeleteFileAsync("nupdate.json", Arg.Any<CancellationToken>());
-        await _context.Transfer.Received().UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", null,
+        await _context.Transfer.Received().UploadFileAsync(Arg.Any<string>(), "packages/1.1.0/any.zip", Arg.Any<IProgress<TransferProgress>?>(),
             Arg.Any<CancellationToken>());
         await _context.Transfer.Received().DeleteFileAsync("packages/1.1.0/any-r2.zip", Arg.Any<CancellationToken>());
         Hash(project, "any").ShouldBe(previous.Files.Single().Sha512);

@@ -217,12 +217,14 @@ public sealed class LegacyFeedMigrator : ILegacyFeedMigrator
                 DeleteDirectory(packageDirectory);
                 return Task.CompletedTask;
             }, compensatesOwnFailure: true); // a half-written package must not block the next attempt
-            pipeline.Add($"Uploading {package.Version}", async ct =>
+            pipeline.Add($"Uploading {package.Version}", async (progress, ct) =>
             {
                 await using var transfer = await ConnectAsync(project, secrets, ct).ConfigureAwait(false);
                 await transfer.CreateDirectoryAsync(PackageLayout.RemoteVersionDirectory(package.Version), ct)
                     .ConfigureAwait(false);
-                await transfer.UploadFileAsync(packagePath, file.Path, null, ct).ConfigureAwait(false);
+                var upload = new UploadProgress(progress, file.Size);
+                await transfer.UploadFileAsync(packagePath, file.Path, upload.Next(), ct).ConfigureAwait(false);
+                upload.Finished(file.Size);
                 entries.Add(entry);
             }, async () =>
             {
