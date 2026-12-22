@@ -59,14 +59,7 @@ public sealed partial class ProjectCardViewModel(ProjectRegistration registratio
         HasRelease = released is not null;
         Latest = released is not null ? $"{released} released" : project.Packages.Count > 0 ? "Not published yet" : "No packages yet";
         Packages = project.Packages.Count == 1 ? "1 package" : $"{project.Packages.Count} packages";
-        Protocol = project.Transfer.Protocol switch
-        {
-            TransferProtocol.Ftp => "FTP",
-            TransferProtocol.FtpsExplicit => "FTPS",
-            TransferProtocol.FtpsImplicit => "FTPS (implicit)",
-            TransferProtocol.Sftp => "SFTP",
-            _ => "Plugin",
-        };
+        Protocol = TransferProtocolNames.Display(project.Transfer.Protocol);
     }
 }
 

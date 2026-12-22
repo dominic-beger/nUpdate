@@ -6,6 +6,7 @@ using nUpdate.Administration.Core.Packages;
 using nUpdate.Administration.Core.Projects;
 using nUpdate.Administration.Core.Publishing;
 using nUpdate.Administration.Core.Statistics;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.TransferInterface;
 using nUpdate.Packaging;
 using nUpdate.Updating;
@@ -73,7 +74,7 @@ public sealed class LegacyFeedMigrator : ILegacyFeedMigrator
     private readonly IProjectHttpClientFactory _httpClientFactory;
     private readonly IFeedStore _feeds;
     private readonly IPackageSigner _signer;
-    private readonly ITransferProviderFactory _transferFactory;
+    private readonly IProjectTransferFactory _transferFactory;
     private readonly IStatisticsApi _statistics;
     private readonly StatisticsDeployer _deployer;
     private readonly IProjectStore _projects;
@@ -82,7 +83,7 @@ public sealed class LegacyFeedMigrator : ILegacyFeedMigrator
 
     public LegacyFeedMigrator(IFileSystem fileSystem, AdministrationPaths paths,
         IProjectHttpClientFactory httpClientFactory, IFeedStore feeds, IPackageSigner signer,
-        ITransferProviderFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
+        IProjectTransferFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
         IProjectLogger logger)
         : this(fileSystem, paths, httpClientFactory, feeds, signer, transferFactory, statistics, projects, logger,
             () => DateTimeOffset.UtcNow)
@@ -91,7 +92,7 @@ public sealed class LegacyFeedMigrator : ILegacyFeedMigrator
 
     public LegacyFeedMigrator(IFileSystem fileSystem, AdministrationPaths paths,
         IProjectHttpClientFactory httpClientFactory, IFeedStore feeds, IPackageSigner signer,
-        ITransferProviderFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
+        IProjectTransferFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
         IProjectLogger logger, Func<DateTimeOffset> now)
     {
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
@@ -576,7 +577,7 @@ public sealed class LegacyFeedMigrator : ILegacyFeedMigrator
     private async Task<ITransferProvider> ConnectAsync(UpdateProject project, ProjectSecrets secrets,
         CancellationToken cancellationToken)
     {
-        var transfer = _transferFactory.Create(project.Transfer, secrets.ToTransferCredentials());
+        var transfer = _transferFactory.Create(project, secrets);
         Exception? failure = null;
         try
         {

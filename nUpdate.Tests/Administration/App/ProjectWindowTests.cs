@@ -59,7 +59,10 @@ public class ProjectWindowTests
         viewModel.Folder.ShouldBe(project.Folder);
         viewModel.PublicKey.ShouldBe(project.PublicKey);
         viewModel.ProjectId.ShouldBe(project.Id.ToString());
-        viewModel.TransferSummary.ShouldBe("Ftp user@ftp.example.com:21/demo");
+        viewModel.TransferSummary.ShouldBe("FTP (unencrypted) user@ftp.example.com:21/demo");
+        project.Transfer.Protocol = TransferProtocol.Https;
+        viewModel.TransferSummary.ShouldBe("HTTPS (PHP script) https://updates.example.com/demo/nupdate-transfer.php");
+        project.Transfer.Protocol = TransferProtocol.Ftp;
         viewModel.StatisticsEnabled.ShouldBeTrue();
         viewModel.HasSelectedPackage.ShouldBeFalse();
         viewModel.EditPackageCommand.CanExecute(null).ShouldBeFalse();

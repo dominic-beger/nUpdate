@@ -29,14 +29,15 @@ public sealed class IntegrationContext : IDisposable
         Passwords = new ProjectPasswordStore(FileSystem, Paths, Protector);
         Logger = new ProjectLogger(() => DateTimeOffset.UtcNow, () => "integration");
         TransferFactory = new TransferProviderFactory(FileSystem);
+        ProjectTransfers = new ProjectTransferFactory(TransferFactory, HttpClientFactory, FileSystem);
         Statistics = new StatisticsApiClient(HttpClientFactory);
         Feeds = new FeedStore(FileSystem, HttpClientFactory);
         Signer = new PackageSigner(FileSystem);
-        Migrator = new LegacyFeedMigrator(FileSystem, Paths, HttpClientFactory, Feeds, Signer, TransferFactory,
+        Migrator = new LegacyFeedMigrator(FileSystem, Paths, HttpClientFactory, Feeds, Signer, ProjectTransfers,
             Statistics, Store, Logger);
-        Projects = new ProjectService(FileSystem, Paths, Store, Passwords, TransferFactory, Statistics, Migrator,
+        Projects = new ProjectService(FileSystem, Paths, Store, Passwords, ProjectTransfers, Statistics, Migrator,
             Logger, _ => (nUpdate.Tests.Support.TestKeys.PublicKey, nUpdate.Tests.Support.TestKeys.PrivateKey));
-        Publisher = new PublishService(FileSystem, new PackageBuilder(FileSystem), Signer, Feeds, TransferFactory,
+        Publisher = new PublishService(FileSystem, new PackageBuilder(FileSystem), Signer, Feeds, ProjectTransfers,
             Statistics, Store, Logger);
     }
 
@@ -61,6 +62,8 @@ public sealed class IntegrationContext : IDisposable
     public ProjectLogger Logger { get; }
 
     public TransferProviderFactory TransferFactory { get; }
+
+    public ProjectTransferFactory ProjectTransfers { get; }
 
     public StatisticsApiClient Statistics { get; }
 

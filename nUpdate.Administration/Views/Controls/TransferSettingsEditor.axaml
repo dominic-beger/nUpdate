@@ -9,16 +9,55 @@
       <StackPanel Grid.Column="0">
         <TextBlock Classes="label" Text="Protocol" />
         <ComboBox Name="ProtocolBox" ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}"
-                  HorizontalAlignment="Stretch" />
+                  HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Converter={x:Static c:Converters.ProtocolName}}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
       </StackPanel>
-      <StackPanel Grid.Column="1" IsVisible="{Binding !IsPlugin}">
+      <StackPanel Grid.Column="1" IsVisible="{Binding IsServer}">
         <TextBlock Classes="label" Text="Port" />
         <NumericUpDown Name="PortBox" Value="{Binding Port}" Minimum="1" Maximum="65535" FormatString="0" Increment="1" />
       </StackPanel>
     </Grid>
     <TextBlock Classes="hint" Margin="0,-8,0,0" Text="SFTP is recommended: encrypted, key-based and firewall-friendly." />
 
-    <StackPanel IsVisible="{Binding !IsPlugin}" Spacing="14">
+    <StackPanel IsVisible="{Binding IsHttps}" Spacing="14">
+      <TextBlock Classes="hint" TextWrapping="Wrap"
+                 Text="nUpdate Administration publishes through a PHP script on your web server, over HTTPS. Export the server files and upload both into the folder your update URL points to; the web server needs PHP 7.4 or newer." />
+      <StackPanel>
+        <TextBlock Classes="label" Text="Script URL (optional)" />
+        <TextBox Name="EndpointUrlBox" Classes="mono" Text="{Binding EndpointUrl}"
+                 PlaceholderText="{Binding EndpointPlaceholder}" />
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Classes="label" Text="Transfer secret" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0" Name="SecretBox" Classes="mono" Text="{Binding Password}" PasswordChar="•"
+                   IsReadOnly="True" />
+          <Button Grid.Column="1" Name="CopySecretButton" Classes="icon" Width="36" Height="36" ToolTip.Tip="Copy"
+                  Command="{Binding CopySecretCommand}">
+            <c:Icon Data="{StaticResource IconCopy}" />
+          </Button>
+          <Button Grid.Column="2" Name="GenerateSecretButton" Command="{Binding GenerateSecretCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource IconKey}" />
+              <TextBlock Text="Generate new" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </StackPanel>
+      <Button Name="ExportServerFilesButton" Command="{Binding ExportServerFilesCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <c:Icon Data="{StaticResource IconFolder}" />
+          <TextBlock Text="Export server files…" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
+
+    <StackPanel IsVisible="{Binding IsServer}" Spacing="14">
       <StackPanel>
         <TextBlock Classes="label" Text="Host" />
         <TextBox Name="HostBox" Text="{Binding Host}" PlaceholderText="server.host.com" />
@@ -96,7 +135,7 @@
       <TextBlock Grid.Column="1" Name="TestResultText" Text="{Binding TestResult}" VerticalAlignment="Center"
                  TextWrapping="Wrap" />
     </Grid>
-    <TextBlock Classes="hint" Margin="0,-6,0,0"
+    <TextBlock Classes="hint" Margin="0,-6,0,0" IsVisible="{Binding IsServer}"
                Text="An unknown certificate or SSH host key is shown with its fingerprint before it is trusted; the fingerprint is stored in the project." />
   </StackPanel>
 </UserControl>

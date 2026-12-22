@@ -5,6 +5,7 @@ using nUpdate.Administration.Core.Models;
 using nUpdate.Administration.Core.Packages;
 using nUpdate.Administration.Core.Projects;
 using nUpdate.Administration.Core.Statistics;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.TransferInterface;
 using nUpdate.Packaging;
 using nUpdate.Updating;
@@ -68,7 +69,7 @@ public sealed class PublishService(
     IPackageBuilder builder,
     IPackageSigner signer,
     IFeedStore feeds,
-    ITransferProviderFactory transferFactory,
+    IProjectTransferFactory transferFactory,
     IStatisticsApi statistics,
     IProjectStore projects,
     IProjectLogger logger,
@@ -81,7 +82,7 @@ public sealed class PublishService(
     private readonly IPackageSigner _signer = signer ?? throw new ArgumentNullException(nameof(signer));
     private readonly IFeedStore _feeds = feeds ?? throw new ArgumentNullException(nameof(feeds));
 
-    private readonly ITransferProviderFactory _transferFactory =
+    private readonly IProjectTransferFactory _transferFactory =
         transferFactory ?? throw new ArgumentNullException(nameof(transferFactory));
 
     private readonly IStatisticsApi _statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
@@ -94,7 +95,7 @@ public sealed class PublishService(
     private readonly Func<DateTimeOffset> _now = now ?? throw new ArgumentNullException(nameof(now));
 
     public PublishService(IFileSystem fileSystem, IPackageBuilder builder, IPackageSigner signer, IFeedStore feeds,
-        ITransferProviderFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
+        IProjectTransferFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
         IProjectLogger logger, IPackageContentReader contentReader)
         : this(fileSystem, builder, signer, feeds, transferFactory, statistics, projects, logger, contentReader,
             () => DateTimeOffset.UtcNow)
@@ -102,7 +103,7 @@ public sealed class PublishService(
     }
 
     public PublishService(IFileSystem fileSystem, IPackageBuilder builder, IPackageSigner signer, IFeedStore feeds,
-        ITransferProviderFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
+        IProjectTransferFactory transferFactory, IStatisticsApi statistics, IProjectStore projects,
         IProjectLogger logger)
         : this(fileSystem, builder, signer, feeds, transferFactory, statistics, projects, logger,
             new PackageContentReader(fileSystem))
@@ -623,7 +624,7 @@ public sealed class PublishService(
     private async Task<ITransferProvider> ConnectAsync(UpdateProject project, ProjectSecrets secrets,
         CancellationToken cancellationToken)
     {
-        var transfer = _transferFactory.Create(project.Transfer, secrets.ToTransferCredentials());
+        var transfer = _transferFactory.Create(project, secrets);
         Exception? failure = null;
         try
         {

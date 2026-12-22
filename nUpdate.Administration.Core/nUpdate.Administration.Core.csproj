@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\nupdate-statistics.php" LogicalName="nUpdate.Administration.Core.Resources.nupdate-statistics.php"/>
+    <EmbeddedResource Include="Resources\nupdate-transfer.php" LogicalName="nUpdate.Administration.Core.Resources.nupdate-transfer.php"/>
   </ItemGroup>
 
   <ItemGroup>

@@ -1,5 +1,6 @@
 using System.Net;
 using nUpdate.Administration.Core.Models;
+using nUpdate.Administration.TransferInterface;
 
 namespace nUpdate.Administration.Core;
 
@@ -7,6 +8,13 @@ namespace nUpdate.Administration.Core;
 public interface IProjectHttpClientFactory
 {
     HttpClient Create(UpdateProject project, ProjectSecrets secrets);
+
+    /// <summary>
+    ///     A client for <c>nupdate-transfer.php</c>: it follows no redirects, which would turn uploads into GET
+    ///     requests and carry the secret elsewhere, and it has no overall timeout, because the HTTPS transfer gives each
+    ///     request one that fits its size.
+    /// </summary>
+    HttpClient CreateTransferClient(UpdateProject project, ProjectSecrets secrets);
 }
 
 public sealed class ProjectHttpClientFactory : IProjectHttpClientFactory
@@ -23,38 +31,55 @@ public sealed class ProjectHttpClientFactory : IProjectHttpClientFactory
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
     }
 
-    public HttpClient Create(UpdateProject project, ProjectSecrets secrets)
+    public HttpClient Create(UpdateProject project, ProjectSecrets secrets) => Create(project, secrets, false);
+
+    public HttpClient CreateTransferClient(UpdateProject project, ProjectSecrets secrets) =>
+        Create(project, secrets, true);
+
+    private HttpClient Create(UpdateProject project, ProjectSecrets secrets, bool forTransfer)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(secrets);
+        return _handler is not null
+            ? Configure(new HttpClient(_handler, disposeHandler: false), forTransfer)
+            : CreateClient(project.Transfer.Proxy, secrets.ProxyPassword, project.HttpAuthentication,
+                secrets.HttpAuthenticationPassword, forTransfer);
+    }
 
-        HttpClient client;
-        if (_handler is not null)
+    /// <summary>
+    ///     A client with the given proxy and HTTP authentication and the user agent; with a 60 second timeout, or for
+    ///     the HTTPS transfer without redirects and without a timeout of its own (see <see cref="CreateTransferClient" />).
+    /// </summary>
+    internal static HttpClient CreateClient(ProxySettings? proxy, string? proxyPassword,
+        HttpAuthenticationSettings? authentication, string? authenticationPassword, bool forTransfer) =>
+        Configure(new HttpClient(CreateHandler(proxy, proxyPassword, authentication, authenticationPassword, forTransfer),
+            disposeHandler: true), forTransfer);
+
+    internal static HttpClientHandler CreateHandler(ProxySettings? proxy, string? proxyPassword,
+        HttpAuthenticationSettings? authentication, string? authenticationPassword, bool forTransfer)
+    {
+        var handler = new HttpClientHandler { AllowAutoRedirect = !forTransfer };
+        if (proxy is not null && !string.IsNullOrEmpty(proxy.Address))
         {
-            client = new HttpClient(_handler, disposeHandler: false);
+            var webProxy = new WebProxy(proxy.Address);
+            if (!string.IsNullOrEmpty(proxy.Username))
+                webProxy.Credentials = new NetworkCredential(proxy.Username, proxyPassword);
+            handler.Proxy = webProxy;
+            handler.UseProxy = true;
         }
-        else
+
+        if (authentication is not null && !string.IsNullOrEmpty(authentication.Username))
         {
-            var handler = new HttpClientHandler();
-            if (project.Transfer.Proxy is { } proxy && !string.IsNullOrEmpty(proxy.Address))
-            {
-                var webProxy = new WebProxy(proxy.Address);
-                if (!string.IsNullOrEmpty(proxy.Username))
-                    webProxy.Credentials = new NetworkCredential(proxy.Username, secrets.ProxyPassword);
-                handler.Proxy = webProxy;
-                handler.UseProxy = true;
-            }
-
-            if (project.HttpAuthentication is { } auth && !string.IsNullOrEmpty(auth.Username))
-            {
-                handler.Credentials = new NetworkCredential(auth.Username, secrets.HttpAuthenticationPassword);
-                handler.PreAuthenticate = true;
-            }
-
-            client = new HttpClient(handler, disposeHandler: true);
+            handler.Credentials = new NetworkCredential(authentication.Username, authenticationPassword);
+            handler.PreAuthenticate = true;
         }
 
-        client.Timeout = TimeSpan.FromSeconds(60);
+        return handler;
+    }
+
+    private static HttpClient Configure(HttpClient client, bool forTransfer)
+    {
+        client.Timeout = forTransfer ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(60);
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
             $"nUpdate.Administration/{typeof(ProjectHttpClientFactory).Assembly.GetName().Version!.ToString(2)}");
         client.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue

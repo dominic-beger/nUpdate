@@ -79,6 +79,10 @@ public partial class CredentialsViewModel : DialogViewModel
     public bool NeedsSftpPassphrase => Project.Transfer.Protocol == TransferProtocol.Sftp &&
                                        !string.IsNullOrEmpty(Project.Transfer.SftpPrivateKeyPath);
 
+    /// <summary>HTTPS transfer has a generated secret; the other protocols have the password of the server account.</summary>
+    public string TransferPasswordLabel =>
+        Project.Transfer.Protocol == TransferProtocol.Https ? "Transfer secret" : "Transfer password";
+
     public bool NeedsProxyPassword => Project.Transfer.Proxy is not null;
 
     public bool NeedsHttpPassword => Project.HttpAuthentication is not null;

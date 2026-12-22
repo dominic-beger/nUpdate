@@ -66,6 +66,10 @@ public class CredentialsDialogTests
         viewModel.AsksForSecrets.ShouldBeTrue();
         viewModel.AsksForProjectPassword.ShouldBeFalse();
         viewModel.NeedsSftpPassphrase.ShouldBeTrue();
+        viewModel.TransferPasswordLabel.ShouldBe("Transfer password");
+        project.Transfer.Protocol = TransferProtocol.Https;
+        viewModel.TransferPasswordLabel.ShouldBe("Transfer secret");
+        project.Transfer.Protocol = TransferProtocol.Sftp;
         viewModel.NeedsProxyPassword.ShouldBeTrue();
         viewModel.NeedsHttpPassword.ShouldBeTrue();
         viewModel.NeedsStatisticsSecret.ShouldBeTrue();

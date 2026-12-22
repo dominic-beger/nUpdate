@@ -18,7 +18,7 @@ public class ProjectServiceTests
     public ProjectServiceTests()
     {
         _service = new ProjectService(_context.FileSystem, _context.Paths, _context.Store, _context.Passwords,
-            _context.TransferFactory, _context.Statistics, _context.Migrator, _context.Logger,
+            _context.ProjectTransfers, _context.Statistics, _context.Migrator, _context.Logger,
             _ => (TestKeys.PublicKey, TestKeys.PrivateKey));
         _context.Transfer.UploadFileAsync(Arg.Any<string>(), Arg.Any<string>(), null, Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -119,7 +119,7 @@ public class ProjectServiceTests
         store.SaveAsync(Arg.Any<UpdateProject>(), Arg.Any<CancellationToken>())
             .Returns(_ => throw new IOException("disk"));
         var service = new ProjectService(_context.FileSystem, _context.Paths, store, _context.Passwords,
-            _context.TransferFactory, _context.Statistics, _context.Migrator, _context.Logger, _ => ("pub", "priv"));
+            _context.ProjectTransfers, _context.Statistics, _context.Migrator, _context.Logger, _ => ("pub", "priv"));
         _context.FileSystem.AddDirectory(_context.ProjectFolder("New Project"));
 
         var ex = await Should.ThrowAsync<PipelineException>(() => service.CreateAsync(Request()));
@@ -163,13 +163,49 @@ public class ProjectServiceTests
     [Fact]
     public async Task TestConnection_ConnectsAndLists()
     {
-        await _service.TestConnectionAsync(new TransferSettings { Host = "h" }, new TransferCredentials());
+        (await _service.TestConnectionAsync(_context.NewProject(), new ProjectSecrets())).ShouldBeNull();
         await _context.Transfer.Received().ConnectAsync(Arg.Any<CancellationToken>());
+        await _context.Transfer.Received().ListAsync(string.Empty, false, Arg.Any<CancellationToken>());
         await _context.Transfer.Received().DisposeAsync();
         await Should.ThrowAsync<ArgumentNullException>(() =>
-            _service.TestConnectionAsync(null!, new TransferCredentials()));
+            _service.TestConnectionAsync(null!, new ProjectSecrets()));
         await Should.ThrowAsync<ArgumentNullException>(() =>
-            _service.TestConnectionAsync(new TransferSettings(), null!));
+            _service.TestConnectionAsync(_context.NewProject(), null!));
+    }
+
+    [Fact]
+    public async Task TestConnection_ReportsTheTransferScript()
+    {
+        var project = _context.NewProject();
+        project.Transfer = new TransferSettings { Protocol = TransferProtocol.Https };
+        const string script = "https://updates.example.com/demo/nupdate-transfer.php";
+        _context.Http.On(request => request.RequestUri!.ToString().StartsWith(script + "?operation=info",
+                StringComparison.Ordinal),
+            (_, _) => Task.FromResult(Versioned("""{"api":"nupdate-transfer","php":"7.4.33","maxChunkSize":1000}""")));
+        _context.Http.On(request => request.RequestUri!.ToString().StartsWith(script + "?operation=list",
+                StringComparison.Ordinal),
+            (_, _) => Task.FromResult(Versioned("""{"items":[]}""")));
+        _context.Http.On(request => request.Method == HttpMethod.Post &&
+                                    request.RequestUri!.ToString() == script + "?operation=mkdir&path=",
+            (_, _) => Task.FromResult(Versioned(null)));
+
+        var server = await _service.TestConnectionAsync(project, new ProjectSecrets { TransferPassword = "secret" });
+
+        server!.PhpVersion.ShouldBe("7.4.33");
+        server.MaxChunkSize.ShouldBe(1000);
+        _context.Http.Requests.ShouldAllBe(r => r.Headers.GetValues("X-nUpdate-Secret").Single() == "secret");
+
+        // POST requests are tried as well, with a mkdir of the existing folder.
+        _context.Http.Requests.Select(r => r.Method).ShouldBe([HttpMethod.Get, HttpMethod.Get, HttpMethod.Post]);
+
+        static HttpResponseMessage Versioned(string? json)
+        {
+            var response = json is null
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.NoContent)
+                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) };
+            response.Headers.Add("X-nUpdate-Transfer-Version", "1");
+            return response;
+        }
     }
 
     [Fact]
@@ -399,24 +435,24 @@ public class ProjectServiceTests
     {
         var c = _context;
         Should.Throw<ArgumentNullException>(() => new ProjectService(null!, c.Paths, c.Store, c.Passwords,
-            c.TransferFactory, c.Statistics, c.Migrator, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, null!, c.Store, c.Passwords,
-            c.TransferFactory, c.Statistics, c.Migrator, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, null!, c.Passwords,
-            c.TransferFactory, c.Statistics, c.Migrator, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, c.Store, null!,
-            c.TransferFactory, c.Statistics, c.Migrator, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() =>
             new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords, null!, c.Statistics, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords,
-            c.TransferFactory, null!, c.Migrator, c.Logger));
+            c.ProjectTransfers, null!, c.Migrator, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords,
-            c.TransferFactory, c.Statistics, null!, c.Logger));
+            c.ProjectTransfers, c.Statistics, null!, c.Logger));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords,
-            c.TransferFactory, c.Statistics, c.Migrator, null!));
+            c.ProjectTransfers, c.Statistics, c.Migrator, null!));
         Should.Throw<ArgumentNullException>(() => new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords,
-            c.TransferFactory, c.Statistics, c.Migrator, c.Logger, null!));
-        new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords, c.TransferFactory, c.Statistics, c.Migrator,
+            c.ProjectTransfers, c.Statistics, c.Migrator, c.Logger, null!));
+        new ProjectService(c.FileSystem, c.Paths, c.Store, c.Passwords, c.ProjectTransfers, c.Statistics, c.Migrator,
             c.Logger).ShouldNotBeNull();
     }
 
@@ -424,7 +460,7 @@ public class ProjectServiceTests
     public async Task Create_GeneratesRealKeysByDefault()
     {
         var service = new ProjectService(_context.FileSystem, _context.Paths, _context.Store, _context.Passwords,
-            _context.TransferFactory, _context.Statistics, _context.Migrator, _context.Logger);
+            _context.ProjectTransfers, _context.Statistics, _context.Migrator, _context.Logger);
         var request = Request();
         request.KeySize = 1024;
         request.TestConnection = false;

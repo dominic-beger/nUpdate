@@ -30,7 +30,7 @@ public sealed class ProjectOverviewScenarios(ServerFixture server) : ScenarioTes
             window.FeedUrlBox.Text!.ShouldBe(Context.Server.HttpBaseUrl + "nupdate.json");
             window.FolderBox.Text!.ShouldBe(App.ProjectFolder("Trade Updater"));
             window.TransferBox.Text!.ShouldBe(
-                $"Sftp {ServerFixture.SftpUser}@{Context.Server.SftpHost}:{Context.Server.SftpPort}/updates");
+                $"SFTP {ServerFixture.SftpUser}@{Context.Server.SftpHost}:{Context.Server.SftpPort}/updates");
             window.ProjectIdBox.Text!.ShouldBe(_project.Project.Id.ToString());
             window.PublicKeyBox.Text!.ShouldBe(_project.Project.PublicKey);
             window.PackagesSummaryText.Text!.ShouldBe("0 packages released");

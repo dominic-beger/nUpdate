@@ -154,7 +154,7 @@ public sealed class ProjectSettingsScenarios(ServerFixture server) : ScenarioTes
         await Then("the project uses FTP from now on", async () =>
         {
             _projectWindow.TransferBox.Text!.ShouldBe(
-                $"Ftp {ServerFixture.FtpUser}@{Context.Server.FtpHost}:{Context.Server.FtpPort}/");
+                $"FTP (unencrypted) {ServerFixture.FtpUser}@{Context.Server.FtpHost}:{Context.Server.FtpPort}/");
             var saved = await App.SavedAsync("Trade Updater");
             saved.Project.Transfer.Protocol.ShouldBe(TransferProtocol.Ftp);
             saved.Secrets.TransferPassword.ShouldBe(ServerFixture.FtpPassword);

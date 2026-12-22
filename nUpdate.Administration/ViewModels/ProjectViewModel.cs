@@ -8,7 +8,9 @@ using nUpdate.Administration.Core.Packages;
 using nUpdate.Administration.Core.Projects;
 using nUpdate.Administration.Core.Publishing;
 using nUpdate.Administration.Core.Statistics;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.Services;
+using nUpdate.Administration.TransferInterface;
 using nUpdate.Exceptions;
 using nUpdate.Ui;
 using nUpdate.Updating;
@@ -221,8 +223,10 @@ public partial class ProjectViewModel : DialogViewModel
 
     public string ProjectId => Project.Id.ToString();
 
-    public string TransferSummary =>
-        $"{Project.Transfer.Protocol} {Project.Transfer.Username}@{Project.Transfer.Host}:{Project.Transfer.Port}{Project.Transfer.Directory}";
+    public string TransferSummary => TransferProtocolNames.Display(Project.Transfer.Protocol) + " " +
+                                     (Project.Transfer.Protocol == TransferProtocol.Https
+                                         ? HttpsTransferEndpoint.Resolve(Project).ToString()
+                                         : $"{Project.Transfer.Username}@{Project.Transfer.Host}:{Project.Transfer.Port}{Project.Transfer.Directory}");
 
     public bool StatisticsEnabled => Project.Statistics.Enabled;
 

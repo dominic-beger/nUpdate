@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using nUpdate.Administration.Core.Models;
 using nUpdate.Administration.Core.Publishing;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.TransferInterface;
 
 namespace nUpdate.Administration.Core.Statistics;
@@ -8,12 +9,12 @@ namespace nUpdate.Administration.Core.Statistics;
 /// <summary>Uploads <c>nupdate-statistics.php</c> and its configuration for a project and checks that the API answers; shared by project creation, the settings and the legacy migration.</summary>
 public sealed class StatisticsDeployer(
     IFileSystem fileSystem,
-    ITransferProviderFactory transferFactory,
+    IProjectTransferFactory transferFactory,
     IStatisticsApi statistics)
 {
     private readonly IFileSystem _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
 
-    private readonly ITransferProviderFactory _transferFactory =
+    private readonly IProjectTransferFactory _transferFactory =
         transferFactory ?? throw new ArgumentNullException(nameof(transferFactory));
 
     private readonly IStatisticsApi _statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
@@ -38,7 +39,7 @@ public sealed class StatisticsDeployer(
         await _fileSystem.File.WriteAllTextAsync(configPath, config, cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var transfer = _transferFactory.Create(project.Transfer, secrets.ToTransferCredentials());
+            await using var transfer = _transferFactory.Create(project, secrets);
             await transfer.ConnectAsync(cancellationToken).ConfigureAwait(false);
             await transfer.UploadFileAsync(scriptPath, StatisticsScript.ScriptFileName, null, cancellationToken)
                 .ConfigureAwait(false);

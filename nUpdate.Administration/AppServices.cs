@@ -39,6 +39,7 @@ public static class AppServices
         services.AddSingleton<IProjectPasswordStore, ProjectPasswordStore>();
         services.AddSingleton<IProjectLogger, ProjectLogger>();
         services.AddSingleton<ITransferProviderFactory, TransferProviderFactory>();
+        services.AddSingleton<IProjectTransferFactory, ProjectTransferFactory>();
         services.AddSingleton<IStatisticsApi, StatisticsApiClient>();
         services.AddSingleton<IPackageBuilder, PackageBuilder>();
         services.AddSingleton<IPackageSigner, PackageSigner>();

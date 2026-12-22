@@ -441,9 +441,9 @@ public class MainWindowTests
         main.Projects.Select(c => (c.Initials, c.Latest, c.HasRelease, c.ShowsUnreleased, c.Packages, c.Protocol))
             .ShouldBe([
                 ("A", "2.1.0 released", true, false, "3 packages", "SFTP"),
-                ("B", "Not published yet", false, true, "1 package", "FTP"),
-                ("C", "No packages yet", false, true, "0 packages", "FTPS"),
-                ("D", "No packages yet", false, true, "0 packages", "FTPS (implicit)"),
+                ("B", "Not published yet", false, true, "1 package", "FTP (unencrypted)"),
+                ("C", "No packages yet", false, true, "0 packages", "FTPS (explicit TLS)"),
+                ("D", "No packages yet", false, true, "0 packages", "FTPS (implicit TLS)"),
                 ("E", "No packages yet", false, true, "0 packages", "Plugin"),
                 ("F", "", false, false, "", ""),
             ]);
