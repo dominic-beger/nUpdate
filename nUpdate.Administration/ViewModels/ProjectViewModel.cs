@@ -26,7 +26,14 @@ public sealed class PackageItemViewModel(UpdatePackage package)
 
     public string Description => Package.Description;
 
-    public string State => Package.Released ? "Released" : "Local only";
+    /// <summary>
+    ///     Whether the package is on the server. The grid binds to this rather than to <c>Package.Released</c>: a
+    ///     recycled row keeps a binding into the same package object without reading it again, and the package does
+    ///     not report changes, so the row would go on showing the state from before a publish.
+    /// </summary>
+    public bool Released => Package.Released;
+
+    public string State => Released ? "Released" : "Local only";
 
     public string Created => Package.CreatedAt == DateTimeOffset.MinValue
         ? "-"
