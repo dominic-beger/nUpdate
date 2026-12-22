@@ -1,13 +1,21 @@
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using DotNet.Testcontainers.Volumes;
+using nUpdate.Administration.Core.Transfer;
 
 namespace nUpdate.Tests.Integration.Support;
 
 /// <summary>
 ///     One update server for the whole test run: an FTP/FTPS server and an SFTP server writing into a shared volume
-///     that a PHP/Apache container serves over HTTP, plus the MySQL database behind <c>nupdate-statistics.php</c>.
+///     that a PHP/Apache container serves over HTTP and HTTPS, plus the MySQL database behind
+///     <c>nupdate-statistics.php</c>. HTTPS uses a certificate made for the run, which
+///     <see cref="CreateTrustingHandler" /> trusts.
 /// </summary>
 public sealed class ServerFixture : IAsyncLifetime
 {
@@ -47,6 +55,50 @@ public sealed class ServerFixture : IAsyncLifetime
 
     /// <summary>The HTTP base URL of the shared directory, with a trailing slash.</summary>
     public string HttpBaseUrl => $"http://{_php!.Hostname}:{_php.GetMappedPublicPort(80)}/";
+
+    /// <summary>The image of the PHP container, built from php.Dockerfile on the first run.</summary>
+    public const string PhpImage = "nupdate-integration-php:latest";
+
+    /// <summary>The HTTPS base URL of the shared directory, with a trailing slash.</summary>
+    public string HttpsBaseUrl => $"https://{_php!.Hostname}:{_php.GetMappedPublicPort(443)}/";
+
+    /// <summary>The SHA-256 thumbprint of the certificate the PHP container serves HTTPS with.</summary>
+    public string CertificateThumbprint { get; private set; } = string.Empty;
+
+    /// <summary>
+    ///     A handler that accepts the certificate of the PHP container besides those the system trusts, as a machine
+    ///     would after installing it. Like the client of the HTTPS transfer, it follows no redirects.
+    /// </summary>
+    public HttpClientHandler CreateTrustingHandler()
+    {
+        var thumbprint = CertificateThumbprint;
+        return new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
+                errors == SslPolicyErrors.None ||
+                (thumbprint.Length > 0 && certificate?.GetCertHashString(HashAlgorithmName.SHA256) == thumbprint),
+        };
+    }
+
+    /// <summary>Puts nupdate-transfer.php and its configuration for the secret into a folder of the shared directory.</summary>
+    public async Task InstallTransferScriptAsync(string secret, string folder = "")
+    {
+        var directory = folder.Length == 0 ? "/var/www/html" : $"/var/www/html/{folder.Trim('/')}";
+        await _php!.ExecAsync(["mkdir", "-p", directory]);
+        await _php.ExecAsync(["chown", "33:33", directory]);
+        await PutFileAsync(Encoding.UTF8.GetBytes(HttpsTransferScript.Script),
+            $"{folder}/{HttpsTransferScript.ScriptFileName}");
+        await PutFileAsync(Encoding.UTF8.GetBytes(HttpsTransferScript.RenderConfig(secret)),
+            $"{folder}/{HttpsTransferScript.ConfigFileName}");
+    }
+
+    /// <summary>Puts a file into the shared directory, as a user uploads it with a file manager.</summary>
+    public Task PutFileAsync(byte[] content, string relativePath) =>
+        _php!.CopyAsync(content, "/var/www/html/" + relativePath.TrimStart('/'));
+
+    /// <summary>Runs a command in the PHP container, whose /var/www/html is the shared directory.</summary>
+    public Task<ExecResult> ExecInPhpAsync(params string[] command) => _php!.ExecAsync(command);
 
     public async ValueTask InitializeAsync()
     {
@@ -104,10 +156,11 @@ public sealed class ServerFixture : IAsyncLifetime
             .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(22))
             .Build();
 
+        var (certificate, key) = CreateCertificate();
         var phpImage = new ImageFromDockerfileBuilder()
             .WithDockerfileDirectory(Path.Combine(AppContext.BaseDirectory, "Integration", "Docker"))
             .WithDockerfile("php.Dockerfile")
-            .WithName("nupdate-integration-php:latest")
+            .WithName(PhpImage)
             .WithCleanUp(false)
             .Build();
         await phpImage.CreateAsync();
@@ -115,8 +168,13 @@ public sealed class ServerFixture : IAsyncLifetime
         _php = new ContainerBuilder(phpImage)
             .WithNetwork(_network)
             .WithPortBinding(80, true)
+            .WithPortBinding(443, true)
             .WithVolumeMount(_volume, "/var/www/html")
-            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(80))
+            // The paths of Debian's snakeoil certificate, which the default-ssl site serves.
+            .WithResourceMapping(certificate, FilePath.Of("/etc/ssl/certs/ssl-cert-snakeoil.pem"))
+            .WithResourceMapping(key, FilePath.Of("/etc/ssl/private/ssl-cert-snakeoil.key"), 0, 0, Unix.FileMode600)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(80)
+                .UntilInternalTcpPortIsAvailable(443))
             .Build();
 
         await Task.WhenAll(_mysql.StartAsync(), _ftp.StartAsync(), _sftp.StartAsync(), _php.StartAsync());
@@ -147,6 +205,23 @@ public sealed class ServerFixture : IAsyncLifetime
             "mysql", $"-u{DbUser}", $"-p{DbPassword}", DbName, "-e",
             "DROP TABLE IF EXISTS nupdate_download; DROP TABLE IF EXISTS nupdate_version; DROP TABLE IF EXISTS nupdate_application;"
         ]);
+    }
+
+    /// <summary>A self-signed certificate for localhost, as PEM, and its private key.</summary>
+    private (byte[] Certificate, byte[] Key) CreateCertificate()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("localhost");
+        names.AddIpAddress(System.Net.IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(2));
+        CertificateThumbprint = certificate.GetCertHashString(HashAlgorithmName.SHA256);
+        return (Encoding.ASCII.GetBytes(certificate.ExportCertificatePem()),
+            Encoding.ASCII.GetBytes(rsa.ExportPkcs8PrivateKeyPem()));
     }
 
     private static bool ProbeDocker()

@@ -234,6 +234,71 @@ public sealed class EndToEndTests(ServerFixture server) : IDisposable
     }
 
     [DockerFact]
+    public async Task PublishOverHttpsThroughTheTransferScript()
+    {
+        await _context.Server.ResetAsync();
+        await _context.Server.InstallTransferScriptAsync(IntegrationContext.TransferSecret);
+
+        // The update URL may stay on http when the script is reached over https.
+        var created = await _context.Projects.CreateAsync(new NewProjectRequest
+        {
+            Name = "Https",
+            Folder = _context.ProjectFolder("Https"),
+            UpdateUrl = _context.Server.HttpBaseUrl,
+            Transfer = _context.HttpsSettings(),
+            Secrets = new ProjectSecrets
+            {
+                TransferPassword = IntegrationContext.TransferSecret,
+                StatisticsDatabasePassword = ServerFixture.DbPassword,
+            },
+            Statistics = new StatisticsSettings
+            {
+                Enabled = true,
+                Database = new StatisticsDatabaseSettings
+                { Host = "mysql", Name = ServerFixture.DbName, Username = ServerFixture.DbUser }
+            },
+        });
+        var (project, secrets) = (created.Project, created.Secrets);
+        (await _context.StatusAsync("nupdate-statistics.php/v2")).ShouldBe(System.Net.HttpStatusCode.OK);
+
+        var definition = new PackageDefinition(new UpdateVersion("1.2.0"));
+        definition.GetOrAddPlatform("any").Files.Add(new PackageFileEntry(PackageRoot.Program, "large.bin",
+            _context.WriteBytes("large.bin", System.Security.Cryptography.RandomNumberGenerator.GetBytes(1_500_000))));
+        var request = new PublishRequest(project, secrets, definition);
+        request.Changelog[new CultureInfo("en")] = "Published over HTTPS.";
+        var steps = new List<PipelineProgress>();
+        await _context.Publisher.CreatePackageAsync(request, new SyncProgress<PipelineProgress>(steps));
+        steps.ShouldContain(p => p.Text == "Uploading the package… 100 %");
+
+        (await _context.StatusAsync("packages/1.2.0/any.zip")).ShouldBe(System.Net.HttpStatusCode.OK);
+
+        // A rebuild uploads the platform under a new name and removes the old file.
+        var changed = new PackageDefinition(new UpdateVersion("1.2.0"));
+        changed.GetOrAddPlatform("any").Files.Add(new PackageFileEntry(PackageRoot.Program, "large.bin",
+            _context.WriteBytes("large2.bin", System.Security.Cryptography.RandomNumberGenerator.GetBytes(1_200_000))));
+        var rebuild = new PublishRequest(project, secrets, changed);
+        rebuild.Changelog[new CultureInfo("en")] = "Rebuilt over HTTPS.";
+        await _context.Publisher.RebuildPackageAsync(rebuild, ["any"]);
+        (await _context.StatusAsync("packages/1.2.0/any.zip")).ShouldBe(System.Net.HttpStatusCode.NotFound);
+        (await _context.StatusAsync("packages/1.2.0/any-r2.zip")).ShouldBe(System.Net.HttpStatusCode.OK);
+
+        using var manager = new UpdateManager(project.FeedUri, TestKeys.PublicKey, services: ClientServices("HttpsApp"));
+        (await manager.CheckForUpdatesAsync()).ShouldBeTrue();
+        await manager.DownloadAsync();
+        (await manager.VerifyAsync()).ShouldBeTrue();
+        manager.DeleteDownloads();
+
+        await _context.Publisher.DeletePackageAsync(project, secrets, new UpdateVersion("1.2.0"));
+        (await _context.StatusAsync("packages/1.2.0/any-r2.zip")).ShouldBe(System.Net.HttpStatusCode.NotFound);
+        await _context.Projects.DeleteAsync(project, secrets, deleteLocalFiles: true, deleteServerFiles: true);
+        (await _context.StatusAsync("nupdate.json")).ShouldBe(System.Net.HttpStatusCode.NotFound);
+        (await _context.StatusAsync("nupdate-statistics.php")).ShouldBe(System.Net.HttpStatusCode.NotFound);
+        // The script and its configuration stay for the next project.
+        (await _context.Server.ExecInPhpAsync("test", "-f", "/var/www/html/nupdate-transfer.config.php")).ExitCode
+            .ShouldBe(0);
+    }
+
+    [DockerFact]
     public async Task MigratesAProjectPublishedByNUpdate4()
     {
         await _context.Server.ResetAsync();

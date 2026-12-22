@@ -32,14 +32,18 @@ public sealed class AdministrationApp : IDisposable
     public const string ProjectPassword = "scenario-password";
 
     private readonly IntegrationContext _context;
+    private readonly HttpClientHandler _handler;
 
     public AdministrationApp(IntegrationContext context)
     {
         _context = context;
         Paths = new AdministrationPaths(new FileSystem(), Path.Combine(context.Root, "app"),
             Path.Combine(context.Root, "app-projects"));
+        // Trusts the certificate of the container's HTTPS, as a machine would after installing it.
+        _handler = context.Server.CreateTrustingHandler();
         Provider = AppServices.Build(Paths, services =>
         {
+            services.AddSingleton<IProjectHttpClientFactory>(new ProjectHttpClientFactory(_handler));
             services.AddSingleton<IDialogService>(Dialogs);
             services.AddSingleton<IFilePickerService>(Picker);
             services.AddSingleton<IClipboardService>(Clipboard);
@@ -209,6 +213,7 @@ public sealed class AdministrationApp : IDisposable
         Main.Close();
         User.Pump();
         Provider.Dispose();
+        _handler.Dispose();
     }
 }
 #pragma warning restore CA1822
