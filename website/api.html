@@ -2696,6 +2696,10 @@ manager.Texts.NoUpdatesTitle = <span class="tok-str">&quot;Aurora is up to date.
                   <code class="sig"><span class="n">Plugin</span></code>
                   <p>A provider from a plugin assembly, see <a href="#ServiceProviderAttribute"><code>ServiceProviderAttribute</code></a>.</p>
                 </div>
+                <div class="api-member" data-search="transferprotocol https https https requests to nupdate-transfer.php, the php script nupdate administration exports." data-api="F:nUpdate.Administration.TransferInterface.TransferProtocol.Https">
+                  <code class="sig"><span class="n">Https</span></code>
+                  <p>HTTPS requests to <code>nupdate-transfer.php</code>, the PHP script nUpdate Administration exports.</p>
+                </div>
               </section>
             </article>
             <article class="api-type" id="TransferSettings" data-api="T:nUpdate.Administration.TransferInterface.TransferSettings">
@@ -2718,9 +2722,9 @@ manager.Texts.NoUpdatesTitle = <span class="tok-str">&quot;Aurora is up to date.
                   <code class="sig"><span class="k">string</span> <span class="n">Username</span> { <span class="k">get</span>; <span class="k">set</span>; }</code>
                   <p>The account.</p>
                 </div>
-                <div class="api-member" data-search="transfersettings directory string directory { get; set; } the remote directory that corresponds to the update url; / by default." data-api="P:nUpdate.Administration.TransferInterface.TransferSettings.Directory~System.String">
+                <div class="api-member" data-search="transfersettings directory string directory { get; set; } the remote directory that corresponds to the update url; / by default. not used by https." data-api="P:nUpdate.Administration.TransferInterface.TransferSettings.Directory~System.String">
                   <code class="sig"><span class="k">string</span> <span class="n">Directory</span> { <span class="k">get</span>; <span class="k">set</span>; }</code>
-                  <p>The remote directory that corresponds to the update URL; <code>/</code> by default.</p>
+                  <p>The remote directory that corresponds to the update URL; <code>/</code> by default. Not used by <code>Https</code>.</p>
                 </div>
                 <div class="api-member" data-search="transfersettings proxy proxysettings? proxy { get; set; } an http proxy, or null." data-api="P:nUpdate.Administration.TransferInterface.TransferSettings.Proxy~nUpdate.Administration.TransferInterface.ProxySettings">
                   <code class="sig"><a class="t" href="#ProxySettings">ProxySettings</a>? <span class="n">Proxy</span> { <span class="k">get</span>; <span class="k">set</span>; }</code>
@@ -2748,6 +2752,10 @@ manager.Texts.NoUpdatesTitle = <span class="tok-str">&quot;Aurora is up to date.
                 <div class="api-member" data-search="transfersettings pluginassemblypath string? pluginassemblypath { get; set; } plugin: the assembly with the serviceproviderattribute." data-api="P:nUpdate.Administration.TransferInterface.TransferSettings.PluginAssemblyPath~System.String">
                   <code class="sig"><span class="k">string</span>? <span class="n">PluginAssemblyPath</span> { <span class="k">get</span>; <span class="k">set</span>; }</code>
                   <p>Plugin: the assembly with the <a href="#ServiceProviderAttribute"><code>ServiceProviderAttribute</code></a>.</p>
+                </div>
+                <div class="api-member" data-search="transfersettings endpointurl string? endpointurl { get; set; } https: the absolute url of nupdate-transfer.php; null means the script next to the feed." data-api="P:nUpdate.Administration.TransferInterface.TransferSettings.EndpointUrl~System.String">
+                  <code class="sig"><span class="k">string</span>? <span class="n">EndpointUrl</span> { <span class="k">get</span>; <span class="k">set</span>; }</code>
+                  <p>HTTPS: the absolute URL of <code>nupdate-transfer.php</code>; <code>null</code> means the script next to the feed.</p>
                 </div>
               </section>
             </article>
