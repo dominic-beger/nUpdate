@@ -23,7 +23,7 @@ public class PublishServiceTests
     public PublishServiceTests()
     {
         _service = new PublishService(_context.FileSystem, _context.Builder, _context.Signer, _context.Feeds,
-            _context.TransferFactory, _context.Statistics, _context.Store, _context.Logger, _context.ContentReader,
+            _context.ProjectTransfers, _context.Statistics, _context.Store, _context.Logger, _context.ContentReader,
             () => AdminTestContext.Now);
         _context.Transfer.UploadFileAsync(Arg.Any<string>(), "nupdate.json", null, Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -653,7 +653,7 @@ public class PublishServiceTests
     public async Task CreatePackage_StampsTheCurrentTimeWithoutAClock()
     {
         var c = _context;
-        var service = new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.TransferFactory, c.Statistics,
+        var service = new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.ProjectTransfers, c.Statistics,
             c.Store, c.Logger, c.ContentReader);
         var before = DateTimeOffset.UtcNow;
 
@@ -668,32 +668,32 @@ public class PublishServiceTests
     {
         var c = _context;
         Should.Throw<ArgumentNullException>(() =>
-            new PublishService(null!, c.Builder, c.Signer, c.Feeds, c.TransferFactory, c.Statistics, c.Store,
+            new PublishService(null!, c.Builder, c.Signer, c.Feeds, c.ProjectTransfers, c.Statistics, c.Store,
                 c.Logger));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, null!, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, null!, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, c.Signer, null!,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() =>
             new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, null!, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() =>
-            new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.TransferFactory, null!, c.Store,
+            new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.ProjectTransfers, null!, c.Store,
                 c.Logger));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, null!, c.Logger));
+            c.ProjectTransfers, c.Statistics, null!, c.Logger));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, null!));
+            c.ProjectTransfers, c.Statistics, c.Store, null!));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger, null!));
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger, null!));
         Should.Throw<ArgumentNullException>(() => new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger, c.ContentReader, null!));
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger, c.ContentReader, null!));
         Should.Throw<ArgumentNullException>(() => new PublishService(null!, c.Builder, c.Signer, c.Feeds,
-            c.TransferFactory, c.Statistics, c.Store, c.Logger, c.ContentReader));
-        new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.TransferFactory, c.Statistics, c.Store,
+            c.ProjectTransfers, c.Statistics, c.Store, c.Logger, c.ContentReader));
+        new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.ProjectTransfers, c.Statistics, c.Store,
             c.Logger).ShouldNotBeNull();
-        new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.TransferFactory, c.Statistics, c.Store,
+        new PublishService(c.FileSystem, c.Builder, c.Signer, c.Feeds, c.ProjectTransfers, c.Statistics, c.Store,
             c.Logger, c.ContentReader).ShouldNotBeNull();
     }
 
@@ -1090,7 +1090,7 @@ public class PublishServiceTests
         fileSystem.FileInfo.Returns(mock.FileInfo);
         fileSystem.Path.Returns(mock.Path);
         var service = new PublishService(fileSystem, _context.Builder, _context.Signer, _context.Feeds,
-            _context.TransferFactory, _context.Statistics, _context.Store, _context.Logger, _context.ContentReader,
+            _context.ProjectTransfers, _context.Statistics, _context.Store, _context.Logger, _context.ContentReader,
             () => AdminTestContext.Now);
 
         var package = await service.RebuildPackageAsync(

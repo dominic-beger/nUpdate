@@ -66,7 +66,18 @@ public partial class NewProjectViewModel : DialogViewModel
         ];
         Steps[0].IsCurrent = true;
         Folder = paths.DefaultProjectsDirectory;
+        Transfer.SetContext(() => UpdateUrl, HttpAuthentication, HttpAuthenticationPassword);
     }
+
+    /// <summary>The HTTP authentication as entered, or <c>null</c> when it is off.</summary>
+    private HttpAuthenticationSettings? HttpAuthentication() => UseHttpAuthentication
+        ? new HttpAuthenticationSettings { Username = HttpUsername.Trim() }
+        : null;
+
+    private string? HttpAuthenticationPassword() =>
+        UseHttpAuthentication && !string.IsNullOrEmpty(HttpPassword) ? HttpPassword : null;
+
+    partial void OnUpdateUrlChanged(string value) => Transfer.UpdateUrlChanged();
 
     public IReadOnlyList<WizardStep> Steps { get; }
 
@@ -195,8 +206,7 @@ public partial class NewProjectViewModel : DialogViewModel
 
         var secrets = new ProjectSecrets
         {
-            HttpAuthenticationPassword =
-                UseHttpAuthentication && !string.IsNullOrEmpty(HttpPassword) ? HttpPassword : null
+            HttpAuthenticationPassword = HttpAuthenticationPassword()
         };
         Transfer.ApplySecrets(secrets);
         Statistics.ApplySecrets(secrets);
@@ -207,9 +217,7 @@ public partial class NewProjectViewModel : DialogViewModel
             UpdateUrl = UpdateUrl.Trim(),
             Transfer = Transfer.ToSettings(),
             Secrets = secrets,
-            HttpAuthentication = UseHttpAuthentication
-                ? new HttpAuthenticationSettings { Username = HttpUsername.Trim() }
-                : null,
+            HttpAuthentication = HttpAuthentication(),
             Statistics = Statistics.ToSettings(),
             ProjectPassword = SaveCredentials ? ProjectPassword : null,
             KeySize = KeySize,

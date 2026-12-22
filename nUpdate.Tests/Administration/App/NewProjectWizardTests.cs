@@ -138,7 +138,7 @@ public class NewProjectWizardTests
         viewModel.SaveCredentials = false;
 
         _context.Projects
-            .TestConnectionAsync(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>(),
+            .TestConnectionAsync(Arg.Any<UpdateProject>(), Arg.Any<ProjectSecrets>(),
                 Arg.Any<CancellationToken>()).ThrowsAsync(new TransferException("down"));
         await viewModel.CreateCommand.ExecuteAsync(null);
         viewModel.ErrorMessage.ShouldBe("down");

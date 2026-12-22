@@ -51,6 +51,26 @@ public class TransferProviderFactoryTests
     }
 
     [Fact]
+    public async Task Create_BuildsHttpsProvidersFromAnAbsoluteScriptUrl()
+    {
+        var settings = new TransferSettings
+        {
+            Protocol = TransferProtocol.Https,
+            EndpointUrl = "https://updates.example.com/nupdate-transfer.php",
+            Proxy = new ProxySettings { Address = "http://proxy:8080", Username = "p" },
+        };
+        await using (var provider = Factory.Create(settings, new TransferCredentials { Password = "secret" }))
+            provider.ShouldBeOfType<HttpsTransferProvider>();
+
+        Should.Throw<ArgumentException>(() => Factory.Create(new TransferSettings { Protocol = TransferProtocol.Https },
+            new TransferCredentials { Password = "secret" })).Message.ShouldContain("absolute URL");
+        Should.Throw<ArgumentException>(() => Factory.Create(settings, new TransferCredentials()))
+            .Message.ShouldContain("transfer secret");
+        settings.EndpointUrl = "http://updates.example.com/nupdate-transfer.php";
+        Should.Throw<TransferException>(() => Factory.Create(settings, new TransferCredentials { Password = "s" }));
+    }
+
+    [Fact]
     public async Task Create_LoadsPluginFactories()
     {
         _context.FileSystem.AddFile("/plugins/custom.dll", new MockFileData("not really"));
@@ -59,7 +79,7 @@ public class TransferProviderFactoryTests
         await using var provider = Factory.Create(settings, new TransferCredentials());
         provider.ShouldNotBeNull();
         Factory.LoadPluginFactory(settings).ShouldBeOfType<TestPluginFactory>();
-        Factory.SupportedProtocols.Count.ShouldBe(5);
+        Factory.SupportedProtocols.Count.ShouldBe(6);
 
         Should.Throw<InvalidOperationException>(() =>
             Factory.LoadPluginFactory(new TransferSettings { Protocol = TransferProtocol.Plugin }));

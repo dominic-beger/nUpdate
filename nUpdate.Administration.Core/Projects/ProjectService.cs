@@ -4,6 +4,7 @@ using nUpdate.Administration.Core.Models;
 using nUpdate.Administration.Core.Publishing;
 using nUpdate.Administration.Core.Security;
 using nUpdate.Administration.Core.Statistics;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.TransferInterface;
 using nUpdate.Packaging;
 using nUpdate.Security;
@@ -18,8 +19,13 @@ public interface IProjectService
     Task<ProjectLoadResult> CreateAsync(NewProjectRequest request, IProgress<PipelineProgress>? progress = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Checks that the transfer settings work. Throws <see cref="TransferException" /> when they do not.</summary>
-    Task TestConnectionAsync(TransferSettings settings, TransferCredentials credentials,
+    /// <summary>
+    ///     Checks that the project's transfer settings work: connects and lists the base directory. Throws
+    ///     <see cref="TransferException" /> when they do not. The project needs no path, so a dialog can test settings it
+    ///     has not saved yet.
+    /// </summary>
+    /// <returns>What the transfer script reported for HTTPS; <c>null</c> for the other protocols.</returns>
+    Task<HttpsServerInfo?> TestConnectionAsync(UpdateProject project, ProjectSecrets secrets,
         CancellationToken cancellationToken = default);
 
     /// <summary>Renames the project (name and registration only; the folder stays) and saves it.</summary>
@@ -81,7 +87,7 @@ public sealed class ProjectService(
     AdministrationPaths paths,
     IProjectStore projects,
     IProjectPasswordStore passwords,
-    ITransferProviderFactory transferFactory,
+    IProjectTransferFactory transferFactory,
     IStatisticsApi statistics,
     ILegacyFeedMigrator migrator,
     IProjectLogger logger,
@@ -92,7 +98,7 @@ public sealed class ProjectService(
     private readonly IProjectStore _projects = projects ?? throw new ArgumentNullException(nameof(projects));
     private readonly IProjectPasswordStore _passwords = passwords ?? throw new ArgumentNullException(nameof(passwords));
 
-    private readonly ITransferProviderFactory _transferFactory =
+    private readonly IProjectTransferFactory _transferFactory =
         transferFactory ?? throw new ArgumentNullException(nameof(transferFactory));
 
     private readonly IStatisticsApi _statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
@@ -105,7 +111,7 @@ public sealed class ProjectService(
         keyGenerator ?? throw new ArgumentNullException(nameof(keyGenerator));
 
     public ProjectService(IFileSystem fileSystem, AdministrationPaths paths, IProjectStore projects,
-        IProjectPasswordStore passwords, ITransferProviderFactory transferFactory,
+        IProjectPasswordStore passwords, IProjectTransferFactory transferFactory,
         IStatisticsApi statistics, ILegacyFeedMigrator migrator, IProjectLogger logger)
         : this(fileSystem, paths, projects, passwords, transferFactory, statistics, migrator, logger, GenerateKeyPair)
     {
@@ -147,7 +153,7 @@ public sealed class ProjectService(
         var pipeline = new CompensatingPipeline()
             .Add("Testing the connection",
                 ct => request.TestConnection
-                    ? TestConnectionAsync(project.Transfer, secrets.ToTransferCredentials(), ct)
+                    ? TestConnectionAsync(project, secrets, ct)
                     : Task.CompletedTask)
             .Add("Generating the key pair", async ct =>
             {
@@ -181,14 +187,19 @@ public sealed class ProjectService(
             request.ProjectPassword is null ? SecretsState.NotSaved : SecretsState.Loaded);
     }
 
-    public async Task TestConnectionAsync(TransferSettings settings, TransferCredentials credentials,
+    public async Task<HttpsServerInfo?> TestConnectionAsync(UpdateProject project, ProjectSecrets secrets,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(credentials);
-        await using var transfer = _transferFactory.Create(settings, credentials);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(secrets);
+        await using var transfer = _transferFactory.Create(project, secrets);
         await transfer.ConnectAsync(cancellationToken).ConfigureAwait(false);
         await transfer.ListAsync(string.Empty, false, cancellationToken).ConfigureAwait(false);
+        if (transfer is not HttpsTransferProvider https)
+            return null;
+        // Uploads are POST requests, which some hosts block while GET passes; creating the existing folder changes nothing.
+        await https.CreateDirectoryAsync(string.Empty, cancellationToken).ConfigureAwait(false);
+        return https.Server;
     }
 
     public async Task RenameAsync(UpdateProject project, string newName, CancellationToken cancellationToken = default)
@@ -316,7 +327,7 @@ public sealed class ProjectService(
                 .ConfigureAwait(false);
             await _migrator.DeleteLegacyFilesAsync(project, secrets, legacy.ServerOnly(), cancellationToken)
                 .ConfigureAwait(false);
-            await using var transfer = _transferFactory.Create(project.Transfer, secrets.ToTransferCredentials());
+            await using var transfer = _transferFactory.Create(project, secrets);
             await transfer.ConnectAsync(cancellationToken).ConfigureAwait(false);
             foreach (var package in project.Packages.Where(p => p.Released))
                 await transfer

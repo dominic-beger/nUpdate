@@ -1,4 +1,5 @@
 using nUpdate.Administration.Core.Models;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.Services;
 using nUpdate.Administration.TransferInterface;
 using nUpdate.Administration.ViewModels;
@@ -93,7 +94,10 @@ public class TransferSettingsEditorTests
         secrets.TransferPassword.ShouldBeNull();
         secrets.SftpKeyPassphrase.ShouldBeNull();
         secrets.ProxyPassword.ShouldBeNull();
-        editor.Protocols.Count.ShouldBe(5);
+        editor.Protocols.ShouldBe([
+            TransferProtocol.Sftp, TransferProtocol.Https, TransferProtocol.FtpsExplicit, TransferProtocol.FtpsImplicit,
+            TransferProtocol.Ftp, TransferProtocol.Plugin
+        ]);
         Should.Throw<ArgumentNullException>(() => editor.Load(null!, new ProjectSecrets()));
         Should.Throw<ArgumentNullException>(() => editor.Load(settings, null!));
         Should.Throw<ArgumentNullException>(() => editor.ApplySecrets(null!));
@@ -195,19 +199,19 @@ public class TransferSettingsEditorTests
         editor.TestResult.ShouldBe("Connection successful.");
         editor.IsTesting.ShouldBeFalse();
 
-        _context.Projects.TestConnectionAsync(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>(),
+        _context.Projects.TestConnectionAsync(Arg.Any<UpdateProject>(), Arg.Any<ProjectSecrets>(),
                 Arg.Any<CancellationToken>())
             .ThrowsAsync(new TransferException("refused"));
         (await editor.TestConnectionAsync()).ShouldBeFalse();
         editor.TestResult.ShouldBe("refused");
 
         var calls = 0;
-        _context.Projects.TestConnectionAsync(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>(),
+        _context.Projects.TestConnectionAsync(Arg.Any<UpdateProject>(), Arg.Any<ProjectSecrets>(),
                 Arg.Any<CancellationToken>())
             .Returns(_ =>
                 calls++ == 0
-                    ? Task.FromException(new UntrustedServerException("unknown", "abc", "CN=h"))
-                    : Task.CompletedTask);
+                    ? Task.FromException<HttpsServerInfo?>(new UntrustedServerException("unknown", "abc", "CN=h"))
+                    : Task.FromResult<HttpsServerInfo?>(null));
         _context.Dialogs.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
             .Returns(true);
         (await editor.TestConnectionAsync()).ShouldBeTrue();
@@ -225,7 +229,7 @@ public class TransferSettingsEditorTests
         editor.TestResult.ShouldBe("The host key was not trusted.");
 
         // Without a fingerprint there is nothing to trust; the exception is reported like any other transfer error.
-        _context.Projects.TestConnectionAsync(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>(),
+        _context.Projects.TestConnectionAsync(Arg.Any<UpdateProject>(), Arg.Any<ProjectSecrets>(),
                 Arg.Any<CancellationToken>())
             .ThrowsAsync(new UntrustedServerException("no fingerprint"));
         (await editor.TestConnectionAsync()).ShouldBeFalse();
@@ -239,10 +243,204 @@ public class TransferSettingsEditorTests
         editor.Host = "h";
         editor.Username = "u";
         editor.Password = "p";
-        _context.Projects.TestConnectionAsync(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>(),
+        _context.Projects.TestConnectionAsync(Arg.Any<UpdateProject>(), Arg.Any<ProjectSecrets>(),
                 Arg.Any<CancellationToken>())
             .ThrowsAsync(new ArgumentException("bad proxy"));
         (await editor.TestConnectionAsync()).ShouldBeFalse();
         editor.TestResult.ShouldBe("bad proxy");
+    }
+
+    private TransferSettingsEditorViewModel HttpsEditor(string updateUrl = "https://updates.example.com/demo/")
+    {
+        var editor = Transfer;
+        editor.SetContext(() => updateUrl, () => null, () => null);
+        editor.Protocol = TransferProtocol.Https;
+        return editor;
+    }
+
+    [Fact]
+    public void Https_GeneratesASecretThatNeverBecomesAnotherPassword()
+    {
+        var editor = Transfer;
+        editor.Password = "sftp password";
+        editor.Protocol = TransferProtocol.Https;
+        editor.IsHttps.ShouldBeTrue();
+        editor.IsServer.ShouldBeFalse();
+        var secret = editor.Password;
+        secret.Length.ShouldBeGreaterThan(20);
+        secret.ShouldNotBe("sftp password");
+
+        editor.Protocol = TransferProtocol.Sftp;
+        editor.Password.ShouldBeEmpty();
+        editor.IsServer.ShouldBeTrue();
+        editor.Protocol = TransferProtocol.Https;
+        editor.Password.ShouldBe(secret); // switching back keeps the secret
+        editor.ScriptFileName.ShouldBe("nupdate-transfer.php");
+    }
+
+    [Fact]
+    public void Https_LoadsAndSavesTheScriptUrlAndTheSecret()
+    {
+        var editor = Transfer;
+        editor.Load(new TransferSettings
+        {
+            Protocol = TransferProtocol.Https,
+            Host = "old.example.com",
+            Username = "old",
+            Directory = "/old",
+            EndpointUrl = "https://other.example.com/x.php",
+        }, new ProjectSecrets { TransferPassword = "stored secret" });
+        editor.Password.ShouldBe("stored secret");
+        editor.EndpointUrl.ShouldBe("https://other.example.com/x.php");
+
+        var settings = editor.ToSettings();
+        settings.Protocol.ShouldBe(TransferProtocol.Https);
+        settings.EndpointUrl.ShouldBe("https://other.example.com/x.php");
+        settings.Host.ShouldBeEmpty();
+        settings.Username.ShouldBeEmpty();
+        settings.Directory.ShouldBe("/");
+
+        editor.Protocol = TransferProtocol.Ftp;
+        editor.Protocol = TransferProtocol.Https;
+        editor.Password.ShouldBe("stored secret");
+        editor.EndpointUrl = " ";
+        editor.ToSettings().EndpointUrl.ShouldBeNull();
+        editor.Protocol = TransferProtocol.Sftp;
+        editor.EndpointUrl = "https://other.example.com/x.php";
+        editor.ToSettings().EndpointUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Https_ValidatesTheSecretAndTheEncryptedConnection()
+    {
+        var editor = HttpsEditor();
+        editor.Validate().ShouldBeNull();
+        editor.EndpointUrl = "http://other.example.com/x.php";
+        editor.Validate().ShouldBe("The script URL has to start with https://.");
+        editor.EndpointUrl = "x.php"; // a renamed script, still next to the feed
+        editor.Validate().ShouldBeNull();
+        // The script publishes into its own folder, so another folder would put the feed in the wrong place.
+        editor.EndpointUrl = "tools/x.php";
+        editor.Validate()!.ShouldStartWith("The script publishes into its own folder");
+        editor.EndpointUrl = "..\\x.php";
+        editor.Validate()!.ShouldStartWith("The script publishes into its own folder");
+        editor.EndpointUrl = "x.php";
+        editor.Password = string.Empty;
+        editor.Validate()!.ShouldStartWith("Generate a transfer secret");
+
+        var plain = HttpsEditor("http://updates.example.com/");
+        plain.Validate()!.ShouldStartWith("The update URL uses http.");
+        plain.EndpointUrl = "https://secure.example.com/nupdate-transfer.php";
+        plain.Validate().ShouldBeNull();
+
+        HttpsEditor("not a url").Validate()!.ShouldStartWith("Enter a valid update URL first");
+        Should.Throw<ArgumentNullException>(() => editor.SetContext(null!, () => null, () => null));
+        Should.Throw<ArgumentNullException>(() => editor.SetContext(() => "", null!, () => null));
+        Should.Throw<ArgumentNullException>(() => editor.SetContext(() => "", () => null, null!));
+    }
+
+    [Fact]
+    public async Task Https_CopiesAndRegeneratesTheSecretAfterAsking()
+    {
+        var editor = HttpsEditor();
+        var secret = editor.Password;
+        await editor.CopySecretCommand.ExecuteAsync(null);
+        await _context.Clipboard.Received().SetTextAsync(secret);
+
+        _context.Dialogs.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), "Generate", "Cancel").Returns(false);
+        await editor.GenerateSecretCommand.ExecuteAsync(null);
+        editor.Password.ShouldBe(secret);
+
+        _context.Dialogs.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), "Generate", "Cancel").Returns(true);
+        await editor.GenerateSecretCommand.ExecuteAsync(null);
+        editor.Password.ShouldNotBe(secret);
+        var generated = editor.Password;
+        editor.Protocol = TransferProtocol.Sftp;
+        editor.Protocol = TransferProtocol.Https;
+        editor.Password.ShouldBe(generated);
+    }
+
+    [Fact]
+    public async Task Https_ExportsTheServerFilesWithTheCurrentSecret()
+    {
+        var editor = HttpsEditor();
+        _context.Files.PickFolderAsync(Arg.Any<string>()).Returns((string?)null);
+        await editor.ExportServerFilesCommand.ExecuteAsync(null);
+        await _context.Dialogs.DidNotReceiveWithAnyArgs().ShowInfoAsync(default!, default!);
+
+        _context.Files.PickFolderAsync(Arg.Any<string>()).Returns("/export");
+        await editor.ExportServerFilesCommand.ExecuteAsync(null);
+        _context.FileSystem.File.ReadAllText("/export/nupdate-transfer.php").ShouldBe(HttpsTransferScript.Script);
+        _context.FileSystem.File.ReadAllText("/export/nupdate-transfer.config.php")
+            .ShouldBe(HttpsTransferScript.RenderConfig(editor.Password));
+        await _context.Dialogs.Received().ShowInfoAsync("Server files exported", Arg.Is<string>(m => m.Contains("/export")));
+
+        _context.FileSystem.AddFile("/blocked", new System.IO.Abstractions.TestingHelpers.MockFileData("a file"));
+        _context.Files.PickFolderAsync(Arg.Any<string>()).Returns("/blocked");
+        await editor.ExportServerFilesCommand.ExecuteAsync(null);
+        await _context.Dialogs.Received().ShowErrorAsync("Export failed", Arg.Any<string>());
+
+        // Without a secret there is nothing to export, and no folder is asked for.
+        _context.Files.ClearReceivedCalls();
+        editor.Password = string.Empty;
+        await editor.ExportServerFilesCommand.ExecuteAsync(null);
+        await _context.Dialogs.Received().ShowErrorAsync("Export failed", "Generate a transfer secret first.");
+        await _context.Files.DidNotReceiveWithAnyArgs().PickFolderAsync(default!);
+    }
+
+    [Fact]
+    public void Https_ShowsWhereTheScriptIsLookedFor()
+    {
+        var updateUrl = "https://updates.example.com/demo/";
+        var editor = Transfer;
+        var changed = new List<string?>();
+        editor.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        editor.EndpointPlaceholder.ShouldBe("Empty: nupdate-transfer.php next to the feed");
+        editor.SetContext(() => updateUrl, () => null, () => null);
+        editor.EndpointPlaceholder.ShouldBe("https://updates.example.com/demo/nupdate-transfer.php");
+        changed.ShouldContain(nameof(editor.EndpointPlaceholder));
+
+        changed.Clear();
+        updateUrl = "https://other.example.com/";
+        editor.UpdateUrlChanged();
+        changed.ShouldBe([nameof(editor.EndpointPlaceholder)]);
+        editor.EndpointPlaceholder.ShouldBe("https://other.example.com/nupdate-transfer.php");
+        updateUrl = "not a URL";
+        editor.EndpointPlaceholder.ShouldBe("Empty: nupdate-transfer.php next to the feed");
+    }
+
+    [Fact]
+    public void Https_LoadsAProjectWithoutItsSecretWithoutMakingANewOne()
+    {
+        // A new secret would no longer match the configuration on the server.
+        var editor = Transfer;
+        editor.Load(new TransferSettings { Protocol = TransferProtocol.Https }, new ProjectSecrets());
+        editor.Password.ShouldBeEmpty();
+        editor.Protocol = TransferProtocol.Sftp;
+        editor.Protocol = TransferProtocol.Https;
+        editor.Password.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Https_TestsTheConnectionWithTheProjectContext()
+    {
+        var editor = Transfer;
+        editor.SetContext(() => "https://updates.example.com/demo/",
+            () => new HttpAuthenticationSettings { Username = "web" }, () => "web password");
+        editor.Protocol = TransferProtocol.Https;
+        UpdateProject? tested = null;
+        ProjectSecrets? secrets = null;
+        _context.Projects.TestConnectionAsync(Arg.Do<UpdateProject>(p => tested = p),
+                Arg.Do<ProjectSecrets>(s => secrets = s), Arg.Any<CancellationToken>())
+            .Returns(new HttpsServerInfo(1, "8.3.0", 1000));
+
+        (await editor.TestConnectionAsync()).ShouldBeTrue();
+
+        editor.TestResult.ShouldBe("Connection successful: transfer script version 1, PHP 8.3.0.");
+        tested!.UpdateUrl.ShouldBe("https://updates.example.com/demo/");
+        tested.HttpAuthentication!.Username.ShouldBe("web");
+        tested.Transfer.Protocol.ShouldBe(TransferProtocol.Https);
+        secrets!.HttpAuthenticationPassword.ShouldBe("web password");
+        secrets.TransferPassword.ShouldBe(editor.Password);
     }
 }

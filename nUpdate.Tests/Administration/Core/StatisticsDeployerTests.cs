@@ -9,11 +9,11 @@ public class StatisticsDeployerTests
     {
         var context = new Support.AdminTestContext();
         Should.Throw<ArgumentNullException>(() =>
-            new StatisticsDeployer(null!, context.TransferFactory, context.Statistics));
+            new StatisticsDeployer(null!, context.ProjectTransfers, context.Statistics));
         Should.Throw<ArgumentNullException>(() =>
             new StatisticsDeployer(context.FileSystem, null!, context.Statistics));
         Should.Throw<ArgumentNullException>(() =>
-            new StatisticsDeployer(context.FileSystem, context.TransferFactory, null!));
-        new StatisticsDeployer(context.FileSystem, context.TransferFactory, context.Statistics).ShouldNotBeNull();
+            new StatisticsDeployer(context.FileSystem, context.ProjectTransfers, null!));
+        new StatisticsDeployer(context.FileSystem, context.ProjectTransfers, context.Statistics).ShouldNotBeNull();
     }
 }

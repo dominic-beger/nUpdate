@@ -29,6 +29,16 @@ public class ProjectHttpClientFactoryTests
         using var proxyWithoutUser = real.Create(project, secrets);
         proxyWithoutUser.ShouldNotBeNull();
 
+        // The transfer client follows no redirects and leaves the timeouts to the HTTPS transfer.
+        using var stubbedTransfer = _context.HttpClientFactory.CreateTransferClient(project, secrets);
+        stubbedTransfer.Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
+        using var transfer = real.CreateTransferClient(project, secrets);
+        transfer.Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
+        using (var handler = ProjectHttpClientFactory.CreateHandler(null, null, null, null, forTransfer: true))
+            handler.AllowAutoRedirect.ShouldBeFalse();
+        using (var handler = ProjectHttpClientFactory.CreateHandler(null, null, null, null, forTransfer: false))
+            handler.AllowAutoRedirect.ShouldBeTrue();
+
         Should.Throw<ArgumentNullException>(() => new ProjectHttpClientFactory(null!));
         Should.Throw<ArgumentNullException>(() => real.Create(null!, secrets));
         Should.Throw<ArgumentNullException>(() => real.Create(project, null!));

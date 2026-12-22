@@ -27,6 +27,11 @@ public class ProjectSecretsProtectionTests
         project.Transfer.Protocol = TransferProtocol.Sftp;
         project.Transfer.SftpPrivateKeyPath = "/key";
         ProjectSecretsProtection.IsComplete(project, new ProjectSecrets { PrivateKey = "k" }).ShouldBeTrue();
+        // Over HTTPS the transfer secret is needed, whatever key an earlier SFTP setting left behind.
+        project.Transfer.Protocol = TransferProtocol.Https;
+        ProjectSecretsProtection.IsComplete(project, new ProjectSecrets { PrivateKey = "k" }).ShouldBeFalse();
+        ProjectSecretsProtection.IsComplete(project, new ProjectSecrets { PrivateKey = "k", TransferPassword = "t" })
+            .ShouldBeTrue();
 
         Should.Throw<ArgumentNullException>(() => ProjectSecretsProtection.IsComplete(null!, new ProjectSecrets()));
         Should.Throw<ArgumentNullException>(() => ProjectSecretsProtection.IsComplete(project, null!));

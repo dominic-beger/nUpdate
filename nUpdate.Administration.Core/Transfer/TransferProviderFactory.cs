@@ -5,7 +5,7 @@ using nUpdate.Administration.TransferInterface;
 
 namespace nUpdate.Administration.Core.Transfer;
 
-/// <summary>Creates the built-in FTP/FTPS/SFTP providers or loads a plugin's factory.</summary>
+/// <summary>Creates the built-in FTP/FTPS/SFTP/HTTPS providers or loads a plugin's factory.</summary>
 public sealed class TransferProviderFactory(IFileSystem fileSystem, Func<string, Assembly> assemblyLoader)
     : ITransferProviderFactory
 {
@@ -22,14 +22,15 @@ public sealed class TransferProviderFactory(IFileSystem fileSystem, Func<string,
     public IReadOnlyCollection<TransferProtocol> SupportedProtocols { get; } =
     [
         TransferProtocol.Ftp, TransferProtocol.FtpsExplicit, TransferProtocol.FtpsImplicit, TransferProtocol.Sftp,
-        TransferProtocol.Plugin
+        TransferProtocol.Plugin, TransferProtocol.Https
     ];
 
     public ITransferProvider Create(TransferSettings settings, TransferCredentials credentials)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(credentials);
-        if (string.IsNullOrWhiteSpace(settings.Host) && settings.Protocol != TransferProtocol.Plugin)
+        if (string.IsNullOrWhiteSpace(settings.Host) &&
+            settings.Protocol is not (TransferProtocol.Plugin or TransferProtocol.Https))
             throw new ArgumentException("The transfer settings have no host.", nameof(settings));
 
         return settings.Protocol switch
@@ -38,8 +39,26 @@ public sealed class TransferProviderFactory(IFileSystem fileSystem, Func<string,
                 new FtpTransferProvider(settings, credentials, _fileSystem),
             TransferProtocol.Sftp => new SftpTransferProvider(settings, credentials, _fileSystem),
             TransferProtocol.Plugin => LoadPluginFactory(settings).Create(settings, credentials),
+            TransferProtocol.Https => CreateHttps(settings, credentials),
             _ => throw new NotSupportedException($"The transfer protocol {settings.Protocol} is not supported."),
         };
+    }
+
+    /// <summary>
+    ///     An HTTPS provider from settings alone, which need an absolute <see cref="TransferSettings.EndpointUrl" />.
+    ///     nUpdate Administration itself goes through <see cref="ProjectTransferFactory" />, which also knows the update
+    ///     URL and the HTTP authentication of the project.
+    /// </summary>
+    private HttpsTransferProvider CreateHttps(TransferSettings settings, TransferCredentials credentials)
+    {
+        if (!Uri.TryCreate(settings.EndpointUrl, UriKind.Absolute, out var endpoint))
+            throw new ArgumentException("HTTPS transfer settings need the absolute URL of the script.", nameof(settings));
+        if (string.IsNullOrEmpty(credentials.Password))
+            throw new ArgumentException("HTTPS transfer needs the transfer secret as the password.", nameof(credentials));
+        HttpsTransferProvider.RequireHttps(endpoint);
+        return new HttpsTransferProvider(endpoint, credentials.Password,
+            ProjectHttpClientFactory.CreateClient(settings.Proxy, credentials.ProxyPassword, null, null, forTransfer: true),
+            ownsClient: true, secretInHeaderOnly: false, _fileSystem);
     }
 
     /// <summary>Resolves the factory a plugin assembly exports through <see cref="ServiceProviderAttribute" />.</summary>

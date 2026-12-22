@@ -55,8 +55,19 @@ public partial class ProjectSettingsViewModel : DialogViewModel
         _saveCredentials = !string.IsNullOrEmpty(project.Secrets);
         _assemblyVersionPath = project.AssemblyVersionPath;
         Transfer.Load(project.Transfer, secrets);
+        Transfer.SetContext(() => UpdateUrl, HttpAuthentication, HttpAuthenticationPassword);
         Statistics.Load(project.Statistics, secrets);
     }
+
+    /// <summary>The HTTP authentication as entered, or <c>null</c> when it is off.</summary>
+    private HttpAuthenticationSettings? HttpAuthentication() => UseHttpAuthentication
+        ? new HttpAuthenticationSettings { Username = HttpUsername.Trim() }
+        : null;
+
+    private string? HttpAuthenticationPassword() =>
+        UseHttpAuthentication && !string.IsNullOrEmpty(HttpPassword) ? HttpPassword : null;
+
+    partial void OnUpdateUrlChanged(string value) => Transfer.UpdateUrlChanged();
 
     public TransferSettingsEditorViewModel Transfer { get; }
 
@@ -102,16 +113,13 @@ public partial class ProjectSettingsViewModel : DialogViewModel
             var password = await ResolvePasswordAsync();
             Project.UpdateUrl = UpdateProject.NormalizeUpdateUrl(UpdateUrl);
             Project.Transfer = Transfer.ToSettings();
-            Project.HttpAuthentication = UseHttpAuthentication
-                ? new HttpAuthenticationSettings { Username = HttpUsername.Trim() }
-                : null;
+            Project.HttpAuthentication = HttpAuthentication();
             Project.Statistics = Statistics.ToSettings();
             Project.AssemblyVersionPath =
                 string.IsNullOrWhiteSpace(AssemblyVersionPath) ? null : AssemblyVersionPath.Trim();
             Transfer.ApplySecrets(Secrets);
             Statistics.ApplySecrets(Secrets);
-            Secrets.HttpAuthenticationPassword =
-                UseHttpAuthentication && !string.IsNullOrEmpty(HttpPassword) ? HttpPassword : null;
+            Secrets.HttpAuthenticationPassword = HttpAuthenticationPassword();
             try
             {
                 // The rename goes first: it is checked against the project list and only touches the name, so a

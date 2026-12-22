@@ -800,26 +800,26 @@ public class LegacyFeedMigratorTests
     {
         var c = _context;
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(null!, c.Paths, c.HttpClientFactory, c.Feeds,
-            c.Signer, c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.Signer, c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, null!, c.HttpClientFactory,
-            c.Feeds, c.Signer, c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.Feeds, c.Signer, c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, null!, c.Feeds,
-            c.Signer, c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.Signer, c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            null!, c.Signer, c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            null!, c.Signer, c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            c.Feeds, null!, c.TransferFactory, c.Statistics, c.Store, c.Logger));
+            c.Feeds, null!, c.ProjectTransfers, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
             c.Feeds, c.Signer, null!, c.Statistics, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            c.Feeds, c.Signer, c.TransferFactory, null!, c.Store, c.Logger));
+            c.Feeds, c.Signer, c.ProjectTransfers, null!, c.Store, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            c.Feeds, c.Signer, c.TransferFactory, c.Statistics, null!, c.Logger));
+            c.Feeds, c.Signer, c.ProjectTransfers, c.Statistics, null!, c.Logger));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            c.Feeds, c.Signer, c.TransferFactory, c.Statistics, c.Store, null!));
+            c.Feeds, c.Signer, c.ProjectTransfers, c.Statistics, c.Store, null!));
         Should.Throw<ArgumentNullException>(() => new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory,
-            c.Feeds, c.Signer, c.TransferFactory, c.Statistics, c.Store, c.Logger, null!));
-        new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory, c.Feeds, c.Signer, c.TransferFactory,
+            c.Feeds, c.Signer, c.ProjectTransfers, c.Statistics, c.Store, c.Logger, null!));
+        new LegacyFeedMigrator(c.FileSystem, c.Paths, c.HttpClientFactory, c.Feeds, c.Signer, c.ProjectTransfers,
             c.Statistics, c.Store, c.Logger).ShouldNotBeNull();
         new MigrationStatus(false, false).NeedsMigration.ShouldBeFalse();
     }

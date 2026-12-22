@@ -7,6 +7,7 @@ using nUpdate.Administration.Core.Packages;
 using nUpdate.Administration.Core.Projects;
 using nUpdate.Administration.Core.Security;
 using nUpdate.Administration.Core.Statistics;
+using nUpdate.Administration.Core.Transfer;
 using nUpdate.Administration.TransferInterface;
 using nUpdate.Tests.Support;
 
@@ -32,6 +33,7 @@ public sealed class AdminTestContext
         Transfer.ListAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns([]);
         TransferFactory = Substitute.For<ITransferProviderFactory>();
         TransferFactory.Create(Arg.Any<TransferSettings>(), Arg.Any<TransferCredentials>()).Returns(Transfer);
+        ProjectTransfers = new ProjectTransferFactory(TransferFactory, HttpClientFactory, FileSystem);
         Statistics = Substitute.For<IStatisticsApi>();
         Logger = new ProjectLogger(() => Now, () => "tester");
         Store = new ProjectStore(FileSystem, Paths, Protector);
@@ -40,7 +42,7 @@ public sealed class AdminTestContext
         Signer = new PackageSigner(FileSystem);
         Builder = new PackageBuilder(FileSystem, () => Now, OperatingSystem.IsWindows());
         ContentReader = new PackageContentReader(FileSystem, OperatingSystem.IsWindows());
-        Migrator = new LegacyFeedMigrator(FileSystem, Paths, HttpClientFactory, Feeds, Signer, TransferFactory,
+        Migrator = new LegacyFeedMigrator(FileSystem, Paths, HttpClientFactory, Feeds, Signer, ProjectTransfers,
             Statistics, Store, Logger, () => Now);
     }
 
@@ -57,6 +59,9 @@ public sealed class AdminTestContext
     public ITransferProvider Transfer { get; }
 
     public ITransferProviderFactory TransferFactory { get; }
+
+    /// <summary>The real project factory: HTTPS goes through <see cref="Http" />, the rest to <see cref="TransferFactory" />.</summary>
+    public ProjectTransferFactory ProjectTransfers { get; }
 
     public IStatisticsApi Statistics { get; }
 

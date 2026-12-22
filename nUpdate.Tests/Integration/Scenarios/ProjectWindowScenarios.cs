@@ -41,7 +41,7 @@ public sealed class ProjectWindowScenarios(ServerFixture server) : ScenarioTest(
             Rows(window).ShouldBe([("1.1.0", "Local only"), ("1.0.0", "Released")]);
             ShowsText(window, "2 packages").ShouldBeTrue();
             window.TransferBox.Text!.ShouldBe(
-                $"Sftp {ServerFixture.SftpUser}@{Context.Server.SftpHost}:{Context.Server.SftpPort}/updates");
+                $"SFTP {ServerFixture.SftpUser}@{Context.Server.SftpHost}:{Context.Server.SftpPort}/updates");
         });
         await And("the package buttons need a selection", () =>
         {

@@ -76,9 +76,16 @@ public sealed class CompositionTests : IDisposable
         Should.Throw<ArgumentNullException>(() =>
             new NewProjectViewModel(c.Projects, c.Paths, c.Files, transfer, null!));
 
-        Should.Throw<ArgumentNullException>(() => new TransferSettingsEditorViewModel(null!, c.Dialogs, c.Files));
-        Should.Throw<ArgumentNullException>(() => new TransferSettingsEditorViewModel(c.Projects, null!, c.Files));
-        Should.Throw<ArgumentNullException>(() => new TransferSettingsEditorViewModel(c.Projects, c.Dialogs, null!));
+        Should.Throw<ArgumentNullException>(() =>
+            new TransferSettingsEditorViewModel(null!, c.Dialogs, c.Files, c.Clipboard, c.FileSystem));
+        Should.Throw<ArgumentNullException>(() =>
+            new TransferSettingsEditorViewModel(c.Projects, null!, c.Files, c.Clipboard, c.FileSystem));
+        Should.Throw<ArgumentNullException>(() =>
+            new TransferSettingsEditorViewModel(c.Projects, c.Dialogs, null!, c.Clipboard, c.FileSystem));
+        Should.Throw<ArgumentNullException>(() =>
+            new TransferSettingsEditorViewModel(c.Projects, c.Dialogs, c.Files, null!, c.FileSystem));
+        Should.Throw<ArgumentNullException>(() =>
+            new TransferSettingsEditorViewModel(c.Projects, c.Dialogs, c.Files, c.Clipboard, null!));
 
         Should.Throw<ArgumentNullException>(() =>
             new ProjectSettingsViewModel(null!, c.Passwords, c.Factory, c.Dialogs, transfer, statistics, project,
