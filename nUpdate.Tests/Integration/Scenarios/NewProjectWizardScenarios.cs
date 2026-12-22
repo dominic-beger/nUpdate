@@ -246,6 +246,85 @@ public sealed class NewProjectWizardScenarios(ServerFixture server) : ScenarioTe
     });
 
     [AvaloniaFact]
+    public Task Creates_a_project_over_https_through_the_transfer_script() => Scenario(async () =>
+    {
+        var wizard = await OpenWizardAsync();
+        var exportFolder = Path.Combine(Context.Root, "server-files");
+        await Given("the Transfer step of a project whose feed is served over http", () =>
+        {
+            User.Type(wizard.NameBox, "Https");
+            User.Type(wizard.UpdateUrlBox, Context.Server.HttpBaseUrl);
+            User.Click(wizard.ContinueButton);
+            User.Click(wizard.ContinueButton);
+        });
+        await When("the user chooses HTTPS", () =>
+            User.Select(User.Find<ComboBox>(wizard, "ProtocolBox"), TransferProtocol.Https));
+        await Then("a transfer secret is generated and the FTP fields are gone", () =>
+        {
+            User.Find<TextBox>(wizard, "SecretBox").Text!.Length.ShouldBeGreaterThan(30);
+            User.Find<TextBox>(wizard, "HostBox").IsEffectivelyVisible.ShouldBeFalse();
+            User.Find<TextBox>(wizard, "EndpointUrlBox").IsEffectivelyVisible.ShouldBeTrue();
+        });
+        await When("the user continues without the address of the script", () => User.Click(wizard.ContinueButton));
+        await Then("the wizard asks for an https address, because the update URL uses http",
+            () => wizard.ErrorText.Text!.ShouldContain("The update URL uses http."));
+        await When("the user enters it, copies the secret and exports the server files", async () =>
+        {
+            User.Type(User.Find<TextBox>(wizard, "EndpointUrlBox"),
+                Context.Server.HttpsBaseUrl + "nupdate-transfer.php");
+            User.Click(User.Find<Button>(wizard, "CopySecretButton"));
+            App.Picker.UserPicksFolder(exportFolder);
+            User.Click(User.Find<Button>(wizard, "ExportServerFilesButton"));
+            var popup = await App.PopupAsync();
+            popup.Title.ShouldBe("Server files exported");
+            await popup.ClickAsync("OK");
+        });
+        await Then("the clipboard holds the secret and the folder the two files", () =>
+        {
+            App.Clipboard.Text.ShouldBe(User.Find<TextBox>(wizard, "SecretBox").Text);
+            Directory.GetFiles(exportFolder).Select(Path.GetFileName).Order()
+                .ShouldBe(["nupdate-transfer.config.php", "nupdate-transfer.php"]);
+        });
+        await When("the user uploads them next to the feed and tests the connection", async () =>
+        {
+            foreach (var file in Directory.GetFiles(exportFolder))
+                await Context.Server.PutFileAsync(await File.ReadAllBytesAsync(file), Path.GetFileName(file));
+            User.Click(User.Find<Button>(wizard, "TestButton"));
+        });
+        await Then("the test names the versions of the script and of PHP", async () =>
+        {
+            var result = User.Find<TextBlock>(wizard, "TestResultText");
+            await User.WaitUntil(() => result.Text?.StartsWith("Connection", StringComparison.Ordinal) == true,
+                "the connection test");
+            result.Text.ShouldStartWith("Connection successful: transfer script version 1, PHP 8.3.");
+        });
+        await When("the user creates the project", () =>
+        {
+            User.Click(wizard.ContinueButton);
+            User.Click(wizard.ContinueButton);
+            User.Type(wizard.ProjectPasswordBox, AdministrationApp.ProjectPassword);
+            User.Type(wizard.ProjectPasswordConfirmationBox, AdministrationApp.ProjectPassword);
+            User.Click(wizard.ContinueButton);
+        });
+        await Then("the project publishes over HTTPS with the secret it was given", async () =>
+        {
+            await App.ClosedAsync(wizard);
+            await App.WindowAsync<ProjectWindow>();
+            var saved = await App.SavedAsync("Https");
+            saved.Project.Transfer.Protocol.ShouldBe(TransferProtocol.Https);
+            saved.Project.Transfer.EndpointUrl.ShouldBe(Context.Server.HttpsBaseUrl + "nupdate-transfer.php");
+            saved.Project.Transfer.Host.ShouldBeEmpty();
+            saved.Secrets.TransferPassword.ShouldBe(App.Clipboard.Text);
+        });
+        await And("a package is published through the script", async () =>
+        {
+            await App.ExistingPackageAsync(await App.SavedAsync("Https"), "1.0.0", "First", publish: true);
+            (await Context.StatusAsync("packages/1.0.0/any.zip")).ShouldBe(System.Net.HttpStatusCode.OK);
+            (await Context.StatusAsync("nupdate.json")).ShouldBe(System.Net.HttpStatusCode.OK);
+        });
+    });
+
+    [AvaloniaFact]
     public Task Creates_a_project_with_statistics_over_ftp() => Scenario(async () =>
     {
         var wizard = await OpenWizardAsync();

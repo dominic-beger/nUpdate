@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using nUpdate.Administration.Core;
 using nUpdate.Administration.Core.Migration;
+using nUpdate.Administration.Core.Models;
 using nUpdate.Administration.Core.Packages;
 using nUpdate.Administration.Core.Projects;
 using nUpdate.Administration.Core.Publishing;
@@ -15,6 +16,11 @@ namespace nUpdate.Tests.Integration.Support;
 /// <summary>A real Administration wired against the container servers, with its data folder and its projects in a temp directory.</summary>
 public sealed class IntegrationContext : IDisposable
 {
+    /// <summary>The transfer secret of the projects that publish over HTTPS.</summary>
+    public const string TransferSecret = "integration-transfer-secret";
+
+    private readonly HttpClientHandler _handler;
+
     public IntegrationContext(ServerFixture server)
     {
         Server = server;
@@ -23,8 +29,10 @@ public sealed class IntegrationContext : IDisposable
         Directory.CreateDirectory(Root);
         Paths = new AdministrationPaths(FileSystem, Path.Combine(Root, "admin"), Path.Combine(Root, "projects"));
         Protector = new DataProtectionCredentialProtector(new EphemeralDataProtectionProvider());
-        HttpClient = new HttpClient();
-        HttpClientFactory = new ProjectHttpClientFactory();
+        // The container serves HTTPS with a certificate of its own; the system does not know it.
+        _handler = server.CreateTrustingHandler();
+        HttpClient = new HttpClient(_handler, disposeHandler: false);
+        HttpClientFactory = new ProjectHttpClientFactory(_handler);
         Store = new ProjectStore(FileSystem, Paths, Protector);
         Passwords = new ProjectPasswordStore(FileSystem, Paths, Protector);
         Logger = new ProjectLogger(() => DateTimeOffset.UtcNow, () => "integration");
@@ -102,6 +110,24 @@ public sealed class IntegrationContext : IDisposable
         TrustedHostKeyFingerprint = trustedHostKey,
     };
 
+    /// <summary>HTTPS through nupdate-transfer.php in a folder of the shared directory.</summary>
+    public TransferSettings HttpsSettings(string folder = "") => new()
+    {
+        Protocol = TransferProtocol.Https,
+        EndpointUrl = Server.HttpsBaseUrl + (folder.Length == 0 ? string.Empty : folder.Trim('/') + "/") +
+                      HttpsTransferScript.ScriptFileName,
+    };
+
+    /// <summary>A project that publishes over HTTPS through the script in a folder, which is installed first.</summary>
+    public async Task<ITransferProvider> ConnectHttpsAsync(string folder = "", string secret = TransferSecret)
+    {
+        await Server.InstallTransferScriptAsync(TransferSecret, folder);
+        var project = new UpdateProject { UpdateUrl = Server.HttpBaseUrl, Transfer = HttpsSettings(folder) };
+        var transfer = ProjectTransfers.Create(project, new ProjectSecrets { TransferPassword = secret });
+        await transfer.ConnectAsync();
+        return transfer;
+    }
+
     public static TransferCredentials FtpCredentials => new() { Password = ServerFixture.FtpPassword };
 
     public static TransferCredentials SftpCredentials => new() { Password = ServerFixture.SftpPassword };
@@ -154,6 +180,7 @@ public sealed class IntegrationContext : IDisposable
     public void Dispose()
     {
         HttpClient.Dispose();
+        _handler.Dispose();
         try
         {
             Directory.Delete(Root, true);
