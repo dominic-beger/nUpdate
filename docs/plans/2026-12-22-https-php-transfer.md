@@ -237,7 +237,7 @@ and `ini_get`. Both PHP files are linted with `php:7.4-cli` in a Docker test.
 
 ## 7. Risks and notes
 
-- **Body size limits**: when `post_max_size` is exceeded, PHP drops the raw body silently. The script compares the bytes it read with `Content-Length` and answers 413 itself, so the halving also works when the web server lets the request through.
+- **Body size limits**: a raw body over `post_max_size` still reaches the script through `php://input`; PHP only emits a start-up warning, which breaks the response headers where `display_errors` is on. The client never sends more than the script announces, and the script answers 413 itself for a larger `Content-Length` and for a body that arrives shorter than announced, so the halving also works when the web server lets the request through. (Found in the Docker tests; the first draft assumed that PHP drops the body.)
 - **Header stripping**: some hosts strip `Authorization`, which is why `X-nUpdate-Secret` is always accepted. Some security modules (mod_security) block unusual query strings or raw bodies. The error message names the HTTP status and the URL, so the README can explain it.
 - **Atomicity**: `rename()` replaces the target atomically only on the same file system, which holds because the working folder is below the root. On Windows hosts PHP's `rename` replaces existing files as well.
 - **Breaking change for plugins**: `ITransferProviderFactory` stays unchanged for plugins. Only the internal services switch to `IProjectTransferFactory`.

@@ -57,7 +57,8 @@ hands them to the installer, with a ready-made user interface or one of your own
 - A project is a folder you can copy to any machine
 - Published packages stay editable: change their files, operations and platforms, and nUpdate Administration builds
   the changed platforms again, signs them and replaces them on the server
-- Publishing over SFTP, FTPS and FTP, or through your own transfer plugin
+- Publishing over SFTP, FTPS and FTP, over HTTPS through a small PHP script for web hosts without either, or through
+  your own transfer plugin, with the progress of every upload
 - Secrets encrypted with a project password, server certificates and host keys trusted by fingerprint
 - Download statistics through a small PHP/MySQL endpoint
 - A migration assistant that moves projects of nUpdate 3 and 4 over while both versions keep running
@@ -72,7 +73,7 @@ hands them to the installer, with a ready-made user interface or one of your own
 | `nUpdate.UI.WindowsForms`, `nUpdate.UI.WPF` | .NET Framework 4.6.2 and .NET 8 on Windows |
 | `nUpdate.UI.Avalonia` | .NET 8 on Windows, Linux and macOS, in an application on Avalonia 12 with the Fluent theme |
 | nUpdate Administration | .NET 10 on Windows, Linux and macOS |
-| Update server | Any web server for the files; PHP 7.1+ with mysqli and MySQL for the optional statistics |
+| Update server | Any web server for the files; PHP 7.4+ for publishing over HTTPS, and with mysqli (mysqlnd) and MySQL for the optional statistics |
 
 ## Installation
 
@@ -498,6 +499,40 @@ using var manager = new UpdateManager(feedUri, publicKey, currentVersion: new Up
 
 </details>
 
+## Publishing over HTTPS
+
+When the web host offers neither SFTP nor FTP, nUpdate Administration publishes through a PHP script over HTTPS. It
+needs PHP 7.4 or later and no extension.
+
+1. Choose **HTTPS (PHP script)** in the transfer settings of a new or an existing project. nUpdate Administration
+   generates a transfer secret.
+2. Click **Export server files…** and upload both files, `nupdate-transfer.php` and `nupdate-transfer.config.php`, into
+   the folder your update URL points to, for example with the file manager of your host. The configuration holds only
+   the SHA-256 hash of the secret. PHP has to be allowed to write into that folder.
+3. Click **Test connection**. It shows the versions of the script and of PHP.
+
+The script publishes into its own folder, so it always lies next to `nupdate.json`. nUpdate Administration finds it
+there; enter its address as the script URL only when that folder is reached under another one, or when you renamed the
+script. It is only reached over `https://`, with a certificate the operating system trusts, and without redirects: when
+the update URL uses `http://`, enter the `https://` address of the script. **Generate new** replaces the secret; export
+the server files again and replace `nupdate-transfer.config.php`, or the script rejects the project. Treat the secret
+like an FTP password: whoever has it can also replace `nupdate-statistics.php`, which runs on the server. When the folder is protected
+with HTTP basic authentication, enter it in the project's authentication settings; the secret then travels in a header
+of its own, `X-nUpdate-Secret`, which the script always accepts, also on hosts that strip the `Authorization` header.
+
+Packages of any size are uploaded in chunks below the PHP limit (`post_max_size`, at most 8 MiB per chunk). When the web
+server refuses a chunk as too large (HTTP 413), smaller ones follow, down to 256 KiB; a chunk that fails is sent up to
+three times; a chunk that takes too long is halved as well. The upload waits in the folder `.nupdate-transfer`, which
+Apache does not serve where `.htaccess` files apply, and takes the place of the package only when its size and SHA-256
+hash match. Uploads that were never finished are removed after a day.
+
+The script works in its own folder and below it, and refuses paths that leave it through `..` or a symbolic link, and
+names that start with a dot, contain a colon or end with a dot or a space. It writes and renames only `.zip` and `.json` files, and `nupdate-statistics.php` with its
+configuration next to itself for the statistics. Any other file below its folder may be deleted, such as
+`statistics.php` of nUpdate 4 at the end of a migration; the script and its configuration are never served, changed or
+deleted. When a security module such as mod_security blocks the requests, the error message names the HTTP status and
+the address.
+
 ## Migrating to 5.0
 
 Version 5.0 is a breaking release with new file formats; every document carries an integer `format` field. Open a
@@ -582,13 +617,15 @@ The migration assistant ends with these steps:
 - **Statistics**: a REST API v2 below `nupdate-statistics.php` (`GET /v2`, `POST /v2/downloads`,
   `GET /v2/projects/{id}/statistics`, `PUT|DELETE /v2/projects/{id}/versions/{version}`, `DELETE /v2/projects/{id}`),
   bearer-authenticated for everything but the download report, with JSON errors. The script and its configuration
-  (`nupdate-statistics.config.php`, uploaded without being kept locally) are generated per project and need PHP 7.1
-  or later with mysqli; the tables (`nupdate_version`, `nupdate_download`) are created on first use, and only downloads
+  (`nupdate-statistics.config.php`, uploaded without being kept locally) are generated per project and need PHP 7.4
+  or later with mysqli and its mysqlnd driver; the tables (`nupdate_version`, `nupdate_download`) are created on first use, and only downloads
   of versions the administration registered are counted. The names differ from the `statistics.php` and the tables of
   nUpdate 3 and 4, so both versions report into the same database side by side. There is no compatibility with the
   earlier endpoints and old statistics are not migrated.
 - **Administration**: rewritten with Avalonia for Windows, Linux and macOS. Transfer over SFTP (the default for new
-  projects), FTPS and FTP is built in (SSH.NET and FluentFTP), the project proxy applies to all of them, and third-party
+  projects), FTPS and FTP is built in (SSH.NET and FluentFTP), as is HTTPS through a PHP script
+  ([Publishing over HTTPS](#publishing-over-https)); the project proxy applies to all of them, uploads show their
+  progress, and third-party
   transfer plugins implement the asynchronous `ITransferProvider`; the Starksoft libraries and the IPv4/IPv6 preference
   are gone. Server certificates and SSH host keys must be trusted explicitly by fingerprint. FTPS cannot resume the TLS
   session of the control connection on data connections, which vsftpd and ProFTPD require by default; allow fresh
@@ -598,8 +635,8 @@ The migration assistant ends with these steps:
   passwords. nUpdate Administration 4 uses the same folder: its `projconf.json` is read until the new list exists and
   never changed, and its local package copies are left alone, so both versions can be installed side by side. The
   remembered passwords are protected with DPAPI on Windows, and on Linux and macOS with a key ring in that folder, so
-  they are only as private as the folder itself. Editing the files of an already created package, the server directory
-  browser and cancelling a running upload are not available in this version.
+  they are only as private as the folder itself. The server directory browser and cancelling a running upload are not
+  available in this version.
 - **Timeouts and cleanup**: the search timeout grew from 10 to 100 seconds (`HttpTimeout`, replacing `SearchTimeout`);
   the installer is copied to one fixed temp folder per application and old downloads are removed before a new one.
   Overriding `TerminateApplication` is replaced by `UpdateManagerServices.ApplicationTerminator`.

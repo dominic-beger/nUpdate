@@ -100,7 +100,7 @@
                          IsVisible="{Binding StatisticsProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <TextBlock Classes="h2" Text="What the server needs" Margin="0,14,0,0" />
               <TextBlock TextWrapping="Wrap"
-                         Text="PHP 7.1 or later with the mysqli extension, and a web server that passes the path after the script name to PHP (PATH_INFO), because the API answers below nupdate-statistics.php/v2. Apache does this by default. On nginx split the path with fastcgi_split_path_info and set PATH_INFO for PHP-FPM; on IIS the default PHP handler passes it. The migration stops and tells you when the API does not answer." />
+                         Text="PHP 7.4 or later with the mysqli extension and its mysqlnd driver, and a web server that passes the path after the script name to PHP (PATH_INFO), because the API answers below nupdate-statistics.php/v2. Apache does this by default. On nginx split the path with fastcgi_split_path_info and set PATH_INFO for PHP-FPM; on IIS the default PHP handler passes it. The migration stops and tells you when the API does not answer." />
             </StackPanel>
             <TextBlock Classes="sub" Margin="0,4,0,8" IsVisible="{Binding !StatisticsEnabled}"
                        Text="This project has no statistics, so nothing is uploaded for them. Copies with nUpdate 3 or 4 keep reporting to statistics.php if they did so far. You can turn statistics on later in the project settings." />
