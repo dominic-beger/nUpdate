@@ -79,7 +79,7 @@ public class ProjectStoreTests
         entries.Single().Path.ShouldBe(project.Path);
         _context.FileSystem.File.Exists(project.Path).ShouldBeTrue();
         _context.FileSystem.File.ReadAllText(project.Path)
-            .ShouldStartWith("{" + Environment.NewLine + "  \"format\": 6,");
+            .ShouldStartWith("{" + Environment.NewLine + "  \"format\": 7,");
 
         var loaded = await _context.Store.LoadAsync(project.Path);
         loaded.Migrated.ShouldBeFalse();
@@ -237,7 +237,7 @@ public class ProjectStoreTests
         result.Migrated.ShouldBeTrue();
         result.SecretsState.ShouldBe(SecretsState.Loaded);
         var project = result.Project;
-        project.Format.ShouldBe(6);
+        project.Format.ShouldBe(7);
         project.Secrets.ShouldBeNull();
         project.Id.ShouldBe(Guid.Parse("12345678-1234-1234-1234-123456789abc"));
         project.Name.ShouldBe("Legacy");
@@ -406,6 +406,8 @@ public class ProjectStoreTests
         await Should.ThrowAsync<UnsupportedFormatException>(() => _context.Store.LoadAsync("/p/format9.nupdproj"));
         await Should.ThrowAsync<UnsupportedFormatException>(() => _context.Store.LoadAsync("/p/formatx.nupdproj"));
         (await _context.Store.LoadAsync("/p/nulls.nupdproj")).Project.Packages.ShouldBeEmpty();
+        _context.FileSystem.AddFile("/p/format5.nupdproj", new MockFileData("""{"format":5}"""));
+        await Should.ThrowAsync<UnsupportedFormatException>(() => _context.Store.LoadAsync("/p/format5.nupdproj"));
         await Should.ThrowAsync<ArgumentException>(() => _context.Store.LoadAsync(" "));
         await Should.ThrowAsync<FileNotFoundException>(() => _context.Store.LoadAsync("/p/missing.nupdproj"));
         await Should.ThrowAsync<ArgumentNullException>(() => _context.Store.SaveAsync(null!));

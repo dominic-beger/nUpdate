@@ -84,7 +84,9 @@ public sealed class ProjectStore : IProjectStore
         ProjectLoadResult result;
         if (json.TryGetValue("format", StringComparison.Ordinal, out var formatToken))
         {
-            FormatVersion.Check(formatToken.Type == JTokenType.Integer ? formatToken.Value<int>() : -1,
+            var format = formatToken.Type == JTokenType.Integer ? formatToken.Value<int>() : -1;
+            // Format 7 only added HTTPS transfer, so a format 6 file reads as it is; saving writes format 7.
+            FormatVersion.Check(format == UpdateProject.CurrentFormat - 1 ? UpdateProject.CurrentFormat : format,
                 UpdateProject.CurrentFormat, "project file");
             // Deriving the key from the password takes a moment; keep it off the UI thread.
             result = await Task.Run(() => LoadCurrent(json, password), cancellationToken).ConfigureAwait(false);
